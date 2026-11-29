@@ -3,17 +3,45 @@
 [![latest release](https://img.shields.io/github/v/release/GeneralKaos666/opencode-android)](https://github.com/GeneralKaos666/opencode-android/releases)
 [![build](https://github.com/GeneralKaos666/opencode-android/actions/workflows/build-daily.yml/badge.svg)](https://github.com/GeneralKaos666/opencode-android/actions/workflows/build-daily.yml)
 
-Pure Android/aarch64 builds of upstream OpenCode, for native Termux.
-Installs as `opencode2`; the installer also links `opencode` → `opencode2`,
-so v2 becomes the default `opencode` (a dpkg-installed v1 is replaced, not
-kept alongside; a hand-installed `opencode` is left alone unless you opt in).
-Prefer a single command? Install with `--cmd opencode` and the program runs
-from just `opencode` — no `opencode2` name, no symlink.
+Pure Android/aarch64 builds of upstream OpenCode, for native Termux —
+no proot, no glibc runners, true bionic single binaries.
+
+![opencode TUI running on Termux](assets/demo.gif)
+
+## Quick start
+
+```sh
+bash <(curl -fsSL https://raw.githubusercontent.com/GeneralKaos666/opencode-android/master/install.sh)
+opencode auth login   # connect a provider
+opencode              # TUI
+```
+
+The default installs `opencode2` and links `opencode` → `opencode2`, so
+`opencode` is v2. Want a different name? See [Installer options](#installer-options).
+Updates arrive through `pkg upgrade`.
+
+What you get:
 
 - True bionic build — no proot, no glibc runners, no patchelf shims.
 - Everything embedded: `opencode2` + `opencode2.bin`, no sidecar libraries.
 - TUI, recursive file watching, and PTY/shell execution verified on-device.
 - Updates through `pkg upgrade`, like any other program.
+
+## Contents
+
+- [Prerequisites](#prerequisites)
+- [Installation](#installation)
+- [Installer options](#installer-options)
+- [Uninstall](#uninstall)
+- [Install and update via the package manager](#install-and-update-via-the-package-manager)
+- [Migrating from v1](#migrating-from-v1)
+- [Releases](#releases)
+- [How it works](#how-it-works)
+- [Testing](#testing)
+- [Building from source](#building-from-source)
+- [Troubleshooting](#troubleshooting)
+- [Credits](#credits)
+- [License](#license)
 
 ## Prerequisites
 
@@ -48,6 +76,17 @@ The installer registers the signed APT repository
 package with the system package manager (linking `opencode` → `opencode2`),
 and verifies with `opencode2 --version`. Later updates arrive through
 `pkg upgrade`, like any other program.
+
+### Which command name do you want?
+
+| You want | Use |
+| --- | --- |
+| v2 as plain `opencode`, no `opencode2` name, no symlink | `--cmd opencode` |
+| The default: `opencode2` + an `opencode` → `opencode2` link | (no flag) |
+| Keep an existing hand-installed `opencode` (e.g. v1) untouched | `--zip --no-link` |
+| Replace a non-managed `opencode` command | `--force` |
+
+Full flags below.
 
 ### Installer options
 
@@ -175,12 +214,15 @@ release page. (The pacman archive is still a direct download: re-run
 Built four times a day (00:00, 06:00, 12:00 & 18:00 UTC) from the latest
 stable upstream `v2.*` tag (`anomalyco/opencode`), plus manual runs. On
 scheduled runs a release is created only when upstream moved; a manual run
-rebuilds the chosen tag (same revision replaces its existing release). Each
-release publishes:
-`opencode2-<ver>-android-aarch64.zip`, Termux `.deb`
-(`opencode2_<ver>-<rev>_aarch64.deb`), pacman `.pkg.tar.xz`, `SHA256SUMS`
-(zip-verified by the `--zip` installer). The `.deb` is additionally
-published to the APT repository, so `pkg upgrade` picks it up.
+rebuilds the chosen tag (same revision replaces its existing release).
+
+| Artifact | What it's for |
+| --- | --- |
+| `opencode2-<ver>-android-aarch64.zip` | Direct download, used by the `--zip` installer |
+| `opencode2_<ver>-<rev>_aarch64.deb` | Termux package; also published to the APT repo, so `pkg upgrade` picks it up |
+| `opencode2-<ver>-<rev>-aarch64.pkg.tar.xz` | pacman package for direct install |
+| `SHA256SUMS` | Checksums; the `--zip` installer verifies against this |
+
 
 ## How it works
 
@@ -272,6 +314,40 @@ To reproduce it by hand you need Zig 0.17, Android NDK r28b, Rust with the
 `aarch64-linux-android` target, and the Bun version pinned per release;
 `vendor/` caches the resulting natives per version so repeat builds skip
 the toolchain entirely (see `vendor/README.md`).
+
+## Troubleshooting
+
+**`uname -m` doesn't print `aarch64`.** There is no 32-bit build. This only
+runs on 64-bit ARM (API 29+).
+
+**Termux from the Play Store is missing packages or fails.** The Play Store
+build is outdated and unmaintained. Install Termux from
+[F-Droid](https://f-droid.org/packages/com.termux/) or
+[GitHub](https://github.com/termux/termux-app/releases), and make sure it
+runs natively (no proot).
+
+**The TUI times out waiting for an old background service.** A stale
+`opencode-pty` daemon from an earlier install is still running. The `.deb`
+and `.pkg.tar.xz` packages stop it on install/upgrade; the `--zip` path does
+not, so kill it manually (`pkill -f opencode-pty`) or switch to the package
+path.
+
+**Errors about `/tmp` not being writable.** The PTY daemon socket lives under
+`$TMPDIR`, not `/tmp` (which Android does not allow a non-root app to write).
+Don't unset `TMPDIR`.
+
+**`opencode2 --version` fails right after install.** Run
+`pkg install ripgrep libc++` — those are dependencies the package normally
+pulls in automatically.
+
+**How do I know it works?** Run the on-device smoke test —
+`bash tests/smoke-device.sh` — which probes the service, PTY, sessions, TUI
+frames, and file watching with no provider auth needed.
+
+**Provider login fails.** The installer and package repository need
+`generalkaos666.github.io`, `raw.githubusercontent.com` and `github.com`;
+after that, `opencode auth login` reaches your provider's own API endpoints.
+Check those are reachable from the device.
 
 ## Credits
 
