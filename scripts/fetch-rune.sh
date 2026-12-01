@@ -1,13 +1,19 @@
 #!/usr/bin/env bash
-# Fetch the two pinned sources for the opencode-rune (GUI) package into $WORK and apply the
-# Android patches. Layout matters: the opencode-rune manifest points at `../rune/...`, so both
-# clones live side by side.
+# Fetch the sources for the opencode-rune (GUI) package into $WORK and apply the
+# Android patches. Layout matters: the opencode-rune manifest points at
+# `../rune/...`, so both clones live side by side.
+#
+# The opencode-rune tag is resolved by scripts/rune-source.sh (latest upstream
+# tag unless OPENCODE_RUNE_TAG/OPENCODE_RUNE_REV are set).
 # Env: WORKSPACE (repo root), WORK (default $WORKSPACE/work).
 set -euo pipefail
 
 REPO_ROOT="${REPO_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 WORKSPACE="${WORKSPACE:-$REPO_ROOT}"
 WORK="${WORK:-$WORKSPACE/work}"
+
+# shellcheck source=rune-source.sh
+eval "$(bash "$REPO_ROOT/scripts/rune-source.sh")"
 
 # shellcheck source=../rune.env
 source "$REPO_ROOT/rune.env"
@@ -20,10 +26,13 @@ clone_at() {
         git -C "$dir" remote add origin "$url"
     fi
     # A bare sha is not advertised by GitHub's upload-pack; fall back to the branch tips.
-    if ! git -C "$dir" fetch -q --depth 1 origin "$rev"; then
+    if git -C "$dir" fetch -q --depth 1 origin "$rev"; then
+        target=FETCH_HEAD
+    else
         git -C "$dir" fetch -q --unshallow origin 2>/dev/null || git -C "$dir" fetch -q origin
+        target="$rev"
     fi
-    git -C "$dir" checkout -q --detach "$rev"
+    git -C "$dir" checkout -q --detach "$target"
     # Re-runs must start from the pinned tree, not a previous patch/staging pass.
     git -C "$dir" reset -q --hard
     git -C "$dir" clean -qfd
@@ -52,9 +61,21 @@ echo "==> rune $RUNE_REV"
 clone_at https://github.com/anomalyco/rune.git "$RUNE_REV" "$WORK/rune"
 apply_patch "$WORK/rune" "$REPO_ROOT/patches/rune-android-x11.patch"
 
-echo "==> opencode-rune $OPENCODE_RUNE_REV"
-clone_at https://github.com/anomalyco/opencode-rune.git "$OPENCODE_RUNE_REV" "$WORK/opencode-rune"
+echo "==> opencode-rune $OPENCODE_RUNE_TAG ($OPENCODE_RUNE_REV)"
+clone_at https://github.com/anomalyco/opencode-rune.git "$OPENCODE_RUNE_TAG" "$WORK/opencode-rune"
+ACTUAL="$(git -C "$WORK/opencode-rune" rev-parse HEAD)"
+if [ "$ACTUAL" != "$OPENCODE_RUNE_REV" ]; then
+    echo "tag $OPENCODE_RUNE_TAG resolved to $ACTUAL, expected $OPENCODE_RUNE_REV" >&2
+    exit 1
+fi
 apply_patch "$WORK/opencode-rune" "$REPO_ROOT/patches/opencode-rune-android.patch"
+
+{
+    printf 'OPENCODE_RUNE_TAG=%q\n' "$OPENCODE_RUNE_TAG"
+    printf 'OPENCODE_RUNE_REV=%q\n' "$OPENCODE_RUNE_REV"
+    printf 'RUNE_REV=%q\n' "$RUNE_REV"
+    printf 'RUNE_APP_VERSION=%q\n' "$RUNE_APP_VERSION"
+} > "$WORK/rune-source.env"
 
 # arboard has no Android platform; fetch the pinned crate, apply the X11 patch, stage it as the
 # `[patch.crates-io]` path dependency (`vendor/arboard`).

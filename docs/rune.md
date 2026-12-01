@@ -23,11 +23,19 @@ reads that file for the service password).
 
 ## Sources and patches
 
-Pinned in `rune.env`:
+The GUI follows upstream tags. `scripts/rune-source.sh` resolves, per build:
 
-- `RUNE_REV` — `anomalyco/rune` commit (the framework).
-- `OPENCODE_RUNE_REV` — `anomalyco/opencode-rune` commit (the app).
-- `RUNE_APP_VERSION` — package version; `RUNE_VERSION_SUFFIX` is the Termux revision.
+- `OPENCODE_RUNE_TAG` — newest `v*` tag of `anomalyco/opencode-rune`.
+- `OPENCODE_RUNE_REV` — the commit that tag points at.
+- `RUNE_REV` — the `anomalyco/rune` rev declared by that tag's `Cargo.toml`.
+- `RUNE_APP_VERSION` — package version, the tag without `v` (for example
+  `0.0.0-dev-520`).
+
+`rune.env` holds the Debian epoch (`RUNE_EPOCH`, currently `1`, so these
+builds upgrade the older un-epoch'd `0.1.0` packages) and the `arboard` pin.
+Override a build with `OPENCODE_RUNE_TAG` (the commit is resolved
+automatically), and optionally `OPENCODE_RUNE_REV`, `RUNE_REV` or
+`RUNE_APP_VERSION`. `RUNE_VERSION_SUFFIX` is the Termux revision.
 
 `patches/rune-android-x11.patch`:
 
@@ -60,13 +68,15 @@ patch and stages it as the `vendor/arboard` path dependency.
 ## Build and package
 
 ```sh
-make rune           # fetch pinned sources + patches, cargo build aarch64-linux-android
+make rune           # resolve the latest tag, clone + patch, cargo build
 make package-rune   # out/opencode-rune_<version>_aarch64.deb + zip + SHA256SUMS
 ```
 
-`scripts/fetch-rune.sh` clones both sources into `work/` side by side (the app manifest points at
-`../rune/...`) and applies the patches. `scripts/build-rune.sh` needs `ANDROID_NDK_HOME` and Zig
-0.17.x; the Ghostty VT build script uses both.
+`scripts/fetch-rune.sh` calls `scripts/rune-source.sh`, clones both sources into `work/` side by
+side (the app manifest points at `../rune/...`), applies the patches, and records the resolved
+tag/revs in `work/rune-source.env`. `make package-rune` reuses that file, so the deb version matches
+what was built. `scripts/build-rune.sh` needs `ANDROID_NDK_HOME` and Zig 0.17.x; the Ghostty VT
+build script uses both.
 
 The deb ships a desktop entry in `share/applications/` plus the upstream Linux icon set
 (`apps/desktop/assets/icon/linux/*.png`) in `share/icons/hicolor/<n>x<n>/apps/`, and its `postinst`
@@ -77,17 +87,23 @@ there. A Plasma *desktop* icon is a separate thing: the desktop view shows the c
 
 ## CI
 
-`.github/workflows/build-rune.yml` runs on `workflow_dispatch` and weekly. It builds, packages,
-creates `rune-v<version>-android-r<rev>`, and dispatches `apt-repo.yml`. The apt repo now
+`.github/workflows/build-rune.yml` runs on `workflow_dispatch` and four times a day (01:00, 07:00,
+13:00 and 19:00 UTC). It resolves the newest upstream tag, skips when that release already exists,
+and otherwise builds, packages, creates `rune-v<version>-android-r<rev>`, and dispatches
+`apt-repo.yml`. A manual dispatch can pass `opencode_rune_tag` to build a specific tag. The apt repo
 collects the newest deb of each package (`opencode2`, `opencode-rune`) independently, so a GUI
 release does not evict the TUI package.
 
 ## Bumping sources
 
-1. Update `RUNE_REV` / `OPENCODE_RUNE_REV` in `rune.env`.
-2. Regenerate both patches against the new commits (`git apply --check` must pass on fresh
-   clones).
-3. Bump `RUNE_VERSION_SUFFIX` for a rebuild of the same sources.
+Normally there is nothing to bump: scheduled runs follow upstream tags.
+
+1. If upstream changed the patch context, regenerate both patches against the new commits
+   (`git apply --check` must pass on fresh clones).
+2. To pin a build, set `OPENCODE_RUNE_TAG` (its commit is resolved automatically) and optionally
+   `OPENCODE_RUNE_REV` or `RUNE_REV`, or pass `opencode_rune_tag` on dispatch.
+3. Bump `RUNE_VERSION_SUFFIX` for a rebuild of the same tag, and `RUNE_EPOCH` only if the package
+   epoch has to move.
 
 ## Known gaps
 

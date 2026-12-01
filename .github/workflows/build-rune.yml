@@ -1,12 +1,17 @@
 name: build-opencode-rune
 
 # OpenCode (Rune) desktop GUI for Termux: aarch64/bionic, X11 client of termux-x11.
-# Manual or weekly; publishes `rune-v<version>-android-r<rev>` and dispatches apt-repo.
+# Follows upstream opencode-rune tags; publishes `rune-v<version>-android-r<rev>`
+# and dispatches apt-repo.
 on:
   schedule:
-    - cron: '0 3 * * 1' # Mondays 03:00 UTC
+    - cron: '0 1,7,13,19 * * *' # Four times a day: 01:00, 07:00, 13:00 & 19:00 UTC
   workflow_dispatch:
     inputs:
+      opencode_rune_tag:
+        description: 'Upstream opencode-rune tag (empty = latest)'
+        required: false
+        default: ''
       version_suffix:
         description: 'Termux package revision (bump when rebuilding the same sources)'
         required: false
@@ -44,9 +49,11 @@ jobs:
 
       - name: Resolve version
         id: ver
+        env:
+          OPENCODE_RUNE_TAG: ${{ inputs.opencode_rune_tag || '' }}
         run: |
-          # shellcheck disable=SC1091
-          source rune.env
+          RESOLVED="$(bash scripts/rune-source.sh)"
+          eval "$RESOLVED"
           SUFFIX="${{ inputs.version_suffix || '1' }}"
           case "$SUFFIX" in ''|*[!0-9]*|0) echo "version_suffix must be a positive integer" >&2; exit 1 ;; esac
           TAG="rune-v${RUNE_APP_VERSION}-android-r${SUFFIX}"
@@ -54,8 +61,11 @@ jobs:
             echo "version=$RUNE_APP_VERSION"
             echo "suffix=$SUFFIX"
             echo "tag=$TAG"
+            echo "upstream_tag=$OPENCODE_RUNE_TAG"
+            echo "upstream_rev=$OPENCODE_RUNE_REV"
+            echo "rune_rev=$RUNE_REV"
           } >> "$GITHUB_OUTPUT"
-          echo "building $TAG"
+          echo "building $TAG from opencode-rune $OPENCODE_RUNE_TAG"
 
       - name: Existing release
         id: existing
@@ -108,11 +118,20 @@ jobs:
 
       - name: Build GUI
         if: steps.existing.outputs.should_build != 'false'
+        env:
+          OPENCODE_RUNE_TAG: ${{ steps.ver.outputs.upstream_tag }}
+          OPENCODE_RUNE_REV: ${{ steps.ver.outputs.upstream_rev }}
+          RUNE_REV: ${{ steps.ver.outputs.rune_rev }}
+          RUNE_APP_VERSION: ${{ steps.ver.outputs.version }}
         run: make rune
 
       - name: Package
         if: steps.existing.outputs.should_build != 'false'
         env:
+          OPENCODE_RUNE_TAG: ${{ steps.ver.outputs.upstream_tag }}
+          OPENCODE_RUNE_REV: ${{ steps.ver.outputs.upstream_rev }}
+          RUNE_REV: ${{ steps.ver.outputs.rune_rev }}
+          RUNE_APP_VERSION: ${{ steps.ver.outputs.version }}
           RUNE_VERSION_SUFFIX: ${{ steps.ver.outputs.suffix }}
         run: make package-rune
 
@@ -130,13 +149,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ steps.ver.outputs.tag }}
+          UPSTREAM_TAG: ${{ steps.ver.outputs.upstream_tag }}
+          UPSTREAM_REV: ${{ steps.ver.outputs.upstream_rev }}
+          RUNE_REV_SHA: ${{ steps.ver.outputs.rune_rev }}
         run: |
           gh release create "$TAG" \
             out/opencode-rune_*.deb \
             out/opencode-rune-*-aarch64.zip \
             out/opencode-rune-*-SHA256SUMS \
             --title "OpenCode (Rune) $TAG" \
-            --notes "OpenCode (Rune) GUI for Termux (aarch64, bionic). Requires Termux:X11 (display :0) and the Termux OpenCode service. Sources: rune \`$(sed -n 's/^RUNE_REV=//p' rune.env)\`, opencode-rune \`$(sed -n 's/^OPENCODE_RUNE_REV=//p' rune.env)\`, plus \`patches/*\`."
+            --notes "OpenCode (Rune) GUI for Termux (aarch64, bionic). Requires Termux:X11 (display :0) and the Termux OpenCode service. Sources: opencode-rune \`${UPSTREAM_TAG}\` (\`${UPSTREAM_REV}\`), rune \`${RUNE_REV_SHA}\`, plus \`patches/*\`."
 
       - name: Dispatch apt-repo
         if: steps.existing.outputs.should_build != 'false'

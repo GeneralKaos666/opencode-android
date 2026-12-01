@@ -182,10 +182,14 @@ to Termux's registered OpenCode service
 desktop entry and the upstream icon set, so the app also appears in the
 launcher.
 
-Rune releases use tags like `rune-v<version>-android-r<rev>`. CI builds
-them every Monday at 03:00 UTC and on `workflow_dispatch`
+Rune releases use tags like `rune-v<version>-android-r<rev>`. CI checks
+the latest `anomalyco/opencode-rune` tag four times a day (01:00, 07:00,
+13:00 and 19:00 UTC) and on `workflow_dispatch`
 ([`.github/workflows/build-rune.yml`](.github/workflows/build-rune.yml)).
-Sources are pinned in `rune.env`. Patches, build steps and known gaps are in
+It takes the framework rev from that tag's `Cargo.toml`, so both sources
+move together. The package version is the tag without `v`, for example
+`0.0.0-dev-520`, with Debian epoch `1` so it upgrades the older `0.1.0`
+packages. Patches, build steps and known gaps are in
 [`docs/rune.md`](docs/rune.md).
 
 ## Installer options
@@ -325,12 +329,12 @@ Rune releases use tags like `rune-v<ver>-android-r<rev>`:
   r28, published per version, and swapped into bun-pty's slot before the
   build because bun-pty ships no Android prebuild. The wrapper sets
   `LD_LIBRARY_PATH` for `libc++_shared.so`.
-- GUI: `opencode-rune` is a Rust build of `anomalyco/opencode-rune` against
-  a pinned `anomalyco/rune` clone. Its Ghostty terminal crate is built for
-  the Android ABIs. Patches teach winit and wgpu to use X11 instead of the
-  NativeActivity backend, enable `arboard` for X11, and preload a shim that
-  raises Bionic's pthread TLS key limit. See
-  [`docs/rune.md`](docs/rune.md).
+- GUI: `opencode-rune` is a Rust build of `anomalyco/opencode-rune` at the
+  latest upstream tag, against the `anomalyco/rune` rev declared by that
+  tag's `Cargo.toml`. Its Ghostty terminal crate is built for the Android
+  ABIs. Patches teach winit and wgpu to use X11 instead of the NativeActivity
+  backend, enable `arboard` for X11, and preload a shim that raises Bionic's
+  pthread TLS key limit. See [`docs/rune.md`](docs/rune.md).
 
 The full build story is in [`docs/REPORT.md`](docs/REPORT.md).
 
@@ -346,9 +350,10 @@ bash tests/run.sh install          # one suite
 ```
 
 Suites cover `install.sh`, `package.sh`, the shipped wrapper,
-`apt-repo.sh`, and the native cache: `vendor`, `fetch-vendors`,
-`build-vendors` and `archive-vendors`. CI runs them on every push and pull
-request ([`.github/workflows/tests.yml`](.github/workflows/tests.yml)). See
+`apt-repo.sh`, and the GUI and native cache: `rune-source`, `vendor`,
+`fetch-vendors`, `build-vendors` and `archive-vendors`. CI runs them on every
+push and pull request
+([`.github/workflows/tests.yml`](.github/workflows/tests.yml)). See
 [`tests/README.md`](tests/README.md) for details.
 
 On-device acceptance is separate. `tests/smoke-device.sh` runs on a real
@@ -374,7 +379,7 @@ make lint               # shellcheck, plus actionlint if installed
 make check-vendor       # manifest checksums and ELF gates for vendor/
 make vendors            # verify the vendor cache, stage natives into out/
 make package UPSTREAM_TAG=v2.2.4   # zip/deb/pacman from a prebuilt CLI
-make rune               # fetch pinned Rune sources, build the GUI
+make rune               # fetch latest Rune tag, build the GUI
 make package-rune       # deb/zip from out/rune/opencode-desktop
 make apt-repo           # signed APT repo from out/*.deb (SIGN=0 skips gpg)
 make clean              # remove work/, out/, upstream/, dist/, apt-repo/
@@ -417,14 +422,17 @@ the toolchain entirely. See
 [`.github/workflows/build-daily.yml`](.github/workflows/build-daily.yml)
 and [`vendor/README.md`](vendor/README.md).
 
-The Rune GUI builds with `make rune`, which clones and patches both pinned
-sources, then runs `cargo build --target aarch64-linux-android`. Package it
-with `make package-rune`. CI runs both in
+The Rune GUI builds with `make rune`, which resolves the latest upstream
+tag, takes the framework rev from its `Cargo.toml`, clones and patches both
+sources, then runs `cargo build --target aarch64-linux-android`. Set
+`OPENCODE_RUNE_TAG` (and optionally `OPENCODE_RUNE_REV` or `RUNE_REV`) to
+pin a build. Package it with `make package-rune`. CI runs both in
 [`.github/workflows/build-rune.yml`](.github/workflows/build-rune.yml). You
 need Android NDK r28b, Zig 0.17.x (for the Ghostty VT build script), Rust
-with the Android target, and the crate checksum in `rune.env`. To bump
-sources, update `RUNE_REV` and `OPENCODE_RUNE_REV` in `rune.env` and raise
-`RUNE_VERSION_SUFFIX`. Full steps are in [`docs/rune.md`](docs/rune.md).
+with the Android target, and the crate checksum in `rune.env`. Scheduled
+builds follow tags automatically; if upstream changes the patch context,
+regenerate `patches/` and raise `RUNE_VERSION_SUFFIX`. Full steps are in
+[`docs/rune.md`](docs/rune.md).
 
 ## Repository size
 

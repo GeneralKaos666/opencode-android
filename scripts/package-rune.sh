@@ -10,9 +10,15 @@ WORKSPACE="${WORKSPACE:-$REPO_ROOT}"
 WORK="${WORK:-$WORKSPACE/work}"
 OUT="${OUT:-$WORKSPACE/out}"
 
+# `make rune` records the resolved tag and version here; use the same ones.
+if [ -f "$WORK/rune-source.env" ]; then
+    # shellcheck source=/dev/null
+    source "$WORK/rune-source.env"
+fi
+
 # shellcheck source=../rune.env
 source "$REPO_ROOT/rune.env"
-VER="${RUNE_APP_VERSION:?rune.env has no RUNE_APP_VERSION}"
+VER="${RUNE_APP_VERSION:?set RUNE_APP_VERSION or run make rune first}"
 SUFFIX="${RUNE_VERSION_SUFFIX:-1}"
 case "$SUFFIX" in ''|*[!0-9]*|0) echo "RUNE_VERSION_SUFFIX must be a positive integer" >&2; exit 1 ;; esac
 
@@ -20,7 +26,10 @@ BIN="$OUT/rune/opencode-desktop"
 test -x "$BIN" || { echo "missing GUI binary: $BIN" >&2; exit 1; }
 
 PKG=opencode-rune
-DEB_VERSION="${VER}-${SUFFIX}"
+PKG_VERSION="${VER}-${SUFFIX}"
+# The epoch upgrades the older, un-epoch'd 0.1.0 packages. The filename has no
+# colon; only the control field and the APT index carry it.
+DEB_VERSION="${RUNE_EPOCH:-1}:${PKG_VERSION}"
 PREFIX_DIR="$WORK/rune-flat/data/data/com.termux/files/usr"
 STAGE="$WORK/rune-flat"
 rm -rf "$STAGE"
@@ -162,7 +171,7 @@ chmod 755 "$STAGE/DEBIAN/postinst"
 
 echo "==> deb"
 mkdir -p "$OUT"
-DEB="$OUT/${PKG}_${DEB_VERSION}_aarch64.deb"
+DEB="$OUT/${PKG}_${PKG_VERSION}_aarch64.deb"
 dpkg-deb --root-owner-group -Zxz --build "$STAGE" "$DEB" >/dev/null
 
 echo "==> zip"
@@ -172,8 +181,8 @@ mkdir -p "$ZIP_STAGE"
 cp -f "$BIN" "$ZIP_STAGE/opencode-desktop"
 cp -f "$PREFIX_DIR/bin/$PKG" "$ZIP_STAGE/$PKG"
 chmod 755 "$ZIP_STAGE/$PKG" "$ZIP_STAGE/opencode-desktop"
-ZIP="$OUT/${PKG}-${DEB_VERSION}-aarch64.zip"
+ZIP="$OUT/${PKG}-${PKG_VERSION}-aarch64.zip"
 (cd "$ZIP_STAGE" && zip -q -r "$ZIP" .)
 
-(cd "$OUT" && sha256sum "$(basename "$DEB")" "$(basename "$ZIP")" > "${PKG}-${DEB_VERSION}-SHA256SUMS")
+(cd "$OUT" && sha256sum "$(basename "$DEB")" "$(basename "$ZIP")" > "${PKG}-${PKG_VERSION}-SHA256SUMS")
 echo "packaged: $DEB"

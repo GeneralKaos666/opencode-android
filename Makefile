@@ -35,7 +35,7 @@ help:
 	@echo "  lint          shellcheck scripts + actionlint workflows (if installed)"
 	@echo "  check-vendor  manifest checksums + ELF gates for present vendor natives"
 	@echo "  vendors       verify/stage vendor cache (VENDORS=..., FORCE=1 rebuilds)"
-	@echo "  rune          fetch + build the opencode-rune GUI (Termux X11)"
+	@echo "  rune          fetch + build the opencode-rune GUI (latest upstream tag)"
 	@echo "  package-rune  build the opencode-rune deb/zip from out/rune"
 	@echo "  package       build zip/deb/pacman from a prebuilt CLI (needs UPSTREAM_TAG)"
 	@echo "  apt-repo      build signed APT repo from OUT/*.deb (SIGN=0 skips gpg)"
