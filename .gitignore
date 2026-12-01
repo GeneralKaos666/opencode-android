@@ -24,3 +24,7 @@ node_modules/
 
 # Local agent instructions (kept per-machine, not committed)
 /AGENTS.md
+
+# Fetched vendor natives: published on the `vendors` release, never committed
+/vendor/*-android-aarch64*
+/vendor/.*.part
