@@ -168,3 +168,35 @@ other refs keep them alive.
 - `Makefile` (`check-vendor`), `tests/run.sh`, `tests/golden/vendor.sha256`
   (deleted, replaced by the manifest)
 - `README.md`
+
+## Backup
+
+Taken immediately before the rewrite, kept for 30 days:
+
+```
+/data/data/com.termux/files/home/.local/share/opencode/backups/opencode-android-20261201/mirror.git
+```
+
+Also in that directory: `all-refs.bundle` (complete history) and
+`rewrite.git` (the already-rewritten mirror that was pushed).
+
+Verification performed on the restore:
+
+```sh
+git clone --mirror "$BK/mirror.git" /tmp/restore-check
+git -C /tmp/restore-check rev-list --count refs/heads/master   # 107
+git -C /tmp/restore-check rev-list --count refs/heads/gh-pages # 23
+git -C /tmp/restore-check cat-file -e refs/heads/master:vendor/libopentui-0.9.9-android-aarch64.so
+```
+
+Restore procedure if the rewrite must be undone:
+
+```sh
+git clone --mirror "$BK/mirror.git" "$BK/restore.git"
+cd "$BK/restore.git"
+git remote add origin https://github.com/GeneralKaos666/opencode-android.git
+git push --force origin 'refs/heads/*:refs/heads/*'
+git push --force origin 'refs/tags/*:refs/tags/*'
+```
+
+The `vendors` release assets are unaffected by a source restore.
