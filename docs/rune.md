@@ -39,6 +39,8 @@ Pinned in `rune.env`:
   `service-<name>.json` (Termux registers `service-android-termux.json`).
 - `crates/browser-pane` and `apps/desktop`: compile the engine protocol on Android with no
   engine artifact (`EngineStatus::Unsupported`, no download/spawn).
+- `rust-toolchain.toml`: pinned to 1.100.1. Rust 1.99 uses pthread-key TLS on Android and this app
+  exceeds bionic's 128-key limit (`fatal runtime error: out of TLS keys`); 1.100 uses native TLS.
 
 `vendor/arboard-rune/` is arboard 3.7 with its X11 platform enabled for Android and Wayland
 compiled out.
