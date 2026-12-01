@@ -30,8 +30,9 @@ opencode-android.gpg                             # copy of the key above
 Two modes (`.github/workflows/apt-repo.yml`: `APT_POOL_MODE`):
 
 - `pool` (current): `.deb`s are committed to the branch alongside the
-  metadata; newest 4 kept. Self-contained, but every release adds ~57 MB
-  to the branch history.
+  metadata; only the current `.deb` is kept (`--keep 1`). Self-contained,
+  and because every publish recreates `gh-pages` as one orphan commit, the
+  branch history does not grow.
 - `none`: metadata only — `Packages` keeps pool-relative `Filename`s and
   the redirect worker in `apt-worker/` serves them from the release page
   (apt follows the 302 and hash-verifies as usual). Flip to this once the

@@ -29,9 +29,8 @@ via `wrangler deploy` from this directory; redeploy the same way after any
 2. ~~Set `APT_POOL_MODE: none`~~ — done in `.github/workflows/apt-repo.yml`.
 3. ~~Point clients at the worker URL~~ — `install.sh` (`APT_ROOT`),
    `apt/opencode-android.list`, and `README.md` all use it.
-4. Dispatch the `apt-repo` workflow with `reset: true`: the branch is
-   recreated metadata-only, evicting the stored debs (and their history).
-   Until this runs, the branch still serves its stored pool — harmless.
+4. Dispatch the `apt-repo` workflow with the release tag: the branch is
+   recreated on every run, so it always matches the current index.
 5. Verify on a device: fresh `install.sh` run, `apt-cache policy opencode2`,
    and a `--download-only` install.
 

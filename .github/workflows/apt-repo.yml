@@ -8,7 +8,10 @@ name: apt-repo
 # Triggering: releases cut with GITHUB_TOKEN never fire downstream
 # `release: published` events, so build-daily.yml dispatches this workflow
 # explicitly with the fresh tag after Create release. Manual dispatch works
-# too (empty tag = every *-android release; reset recreates the branch).
+# too (empty tag = every *-android release).
+#
+# Every publish recreates gh-pages as a single orphan commit and force-pushes
+# it, so no .deb history accumulates on the branch.
 #
 # One-time setup (maintainer):
 #   1. Enable Pages: repo Settings -> Pages -> Deploy from branch -> gh-pages.
@@ -24,11 +27,6 @@ on:
         description: 'Release tag to publish (empty = every *-android release)'
         required: false
         default: ''
-      reset:
-        description: 'Recreate the gh-pages branch from scratch'
-        required: false
-        default: false
-        type: boolean
 
 permissions:
   contents: write
@@ -67,25 +65,10 @@ jobs:
           echo "GNUPGHOME=$GNUPGHOME" >> "$GITHUB_ENV"
 
       - name: Prepare gh-pages checkout
-        env:
-          RESET_BRANCH: ${{ inputs.reset }}
+        # Always a fresh orphan branch: the pool holds only what this publish
+        # produced, and the force-push below replaces the previous contents.
         run: |
           rm -rf "$RUNNER_TEMP/repo"
-          if [ "$RESET_BRANCH" = "true" ]; then
-            echo "reset requested: starting a fresh orphan branch"
-          elif git ls-remote --exit-code --heads \
-              "https://x-access-token:$GH_TOKEN@github.com/${{ github.repository }}.git" \
-              "$PAGES_BRANCH" >/dev/null 2>&1; then
-            git clone --quiet --branch "$PAGES_BRANCH" \
-              "https://x-access-token:$GH_TOKEN@github.com/${{ github.repository }}.git" \
-              "$RUNNER_TEMP/repo"
-            cd "$RUNNER_TEMP/repo" || exit 1
-            git config user.name "github-actions[bot]"
-            git config user.email "github-actions[bot]@users.noreply.github.com"
-            exit 0
-          else
-            echo "no $PAGES_BRANCH branch yet: starting a fresh orphan branch"
-          fi
           mkdir -p "$RUNNER_TEMP/repo"
           cd "$RUNNER_TEMP/repo" || exit 1
           git init --quiet
@@ -131,28 +114,17 @@ jobs:
           bash "$GITHUB_WORKSPACE/src/scripts/apt-repo.sh" \
             --repo "$RUNNER_TEMP/repo" \
             --key-file "$GITHUB_WORKSPACE/src/apt/opencode-android.gpg" \
+            --keep 1 \
             "${pool_args[@]}" \
             "$RUNNER_TEMP"/debs/*.deb
 
       - name: Push gh-pages
-        env:
-          RESET_BRANCH: ${{ inputs.reset }}
         run: |
           cd "$RUNNER_TEMP/repo" || exit 1
           git add -A
-          if git diff --cached --quiet; then
-            echo "repository already up to date, nothing to push"
-            exit 0
-          fi
           git commit --quiet -m "apt-repo: publish $(date -u +%Y-%m-%d)"
-          # A reset recreates the branch from an orphan commit, which is
-          # never a fast-forward — force-push only in that mode.
-          if [ "$RESET_BRANCH" = "true" ]; then
-            git push --force --quiet \
-              "https://x-access-token:$GH_TOKEN@github.com/${{ github.repository }}.git" \
-              "$PAGES_BRANCH"
-          else
-            git push --quiet \
-              "https://x-access-token:$GH_TOKEN@github.com/${{ github.repository }}.git" \
-              "$PAGES_BRANCH"
-          fi
+          # The branch is recreated as an orphan commit, so the push is never
+          # a fast-forward and must be forced.
+          git push --force --quiet \
+            "https://x-access-token:$GH_TOKEN@github.com/${{ github.repository }}.git" \
+            "$PAGES_BRANCH"
