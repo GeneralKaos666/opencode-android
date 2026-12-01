@@ -1,0 +1,170 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index 8d8163c..97b8ea0 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -79,26 +79,26 @@ path = "examples/wait-once.rs"
+ [dev-dependencies.env_logger]
+ version = "0.10.2"
+ 
+-[target.'cfg(all(unix, not(any(target_os="macos", target_os="android", target_os="emscripten"))))'.dependencies.image]
++[target.'cfg(all(unix, not(any(target_os="macos", target_os="emscripten"))))'.dependencies.image]
+ version = "0.25"
+ features = ["png"]
+ optional = true
+ default-features = false
+ 
+-[target.'cfg(all(unix, not(any(target_os="macos", target_os="android", target_os="emscripten"))))'.dependencies.log]
++[target.'cfg(all(unix, not(any(target_os="macos", target_os="emscripten"))))'.dependencies.log]
+ version = "0.4"
+ 
+-[target.'cfg(all(unix, not(any(target_os="macos", target_os="android", target_os="emscripten"))))'.dependencies.parking_lot]
++[target.'cfg(all(unix, not(any(target_os="macos", target_os="emscripten"))))'.dependencies.parking_lot]
+ version = "0.12"
+ 
+-[target.'cfg(all(unix, not(any(target_os="macos", target_os="android", target_os="emscripten"))))'.dependencies.percent-encoding]
++[target.'cfg(all(unix, not(any(target_os="macos", target_os="emscripten"))))'.dependencies.percent-encoding]
+ version = "2.3.1"
+ 
+ [target.'cfg(all(unix, not(any(target_os="macos", target_os="android", target_os="emscripten"))))'.dependencies.wl-clipboard-rs]
+ version = "0.9.3"
+ optional = true
+ 
+-[target.'cfg(all(unix, not(any(target_os="macos", target_os="android", target_os="emscripten"))))'.dependencies.x11rb]
++[target.'cfg(all(unix, not(any(target_os="macos", target_os="emscripten"))))'.dependencies.x11rb]
+ version = "0.13"
+ 
+ [target.'cfg(target_os = "macos")'.dependencies.image]
+diff --git a/src/platform/linux/mod.rs b/src/platform/linux/mod.rs
+index 2c525cb..9eb19e0 100644
+--- a/src/platform/linux/mod.rs
++++ b/src/platform/linux/mod.rs
+@@ -5,7 +5,7 @@ use std::{
+ 	time::Instant,
+ };
+ 
+-#[cfg(feature = "wayland-data-control")]
++#[cfg(all(feature = "wayland-data-control", not(target_os = "android")))]
+ use log::{trace, warn};
+ use percent_encoding::{percent_decode, percent_encode, AsciiSet, CONTROLS};
+ 
+@@ -19,7 +19,7 @@ const KDE_EXCLUSION_HINT: &[u8] = b"secret";
+ 
+ mod x11;
+ 
+-#[cfg(feature = "wayland-data-control")]
++#[cfg(all(feature = "wayland-data-control", not(target_os = "android")))]
+ mod wayland;
+ 
+ fn into_unknown<E: std::fmt::Display>(error: E) -> Error {
+@@ -124,13 +124,13 @@ pub enum LinuxClipboardKind {
+ pub(crate) enum Clipboard {
+ 	X11(x11::Clipboard),
+ 
+-	#[cfg(feature = "wayland-data-control")]
++	#[cfg(all(feature = "wayland-data-control", not(target_os = "android")))]
+ 	WlDataControl(wayland::Clipboard),
+ }
+ 
+ impl Clipboard {
+ 	pub(crate) fn new() -> Result<Self, Error> {
+-		#[cfg(feature = "wayland-data-control")]
++		#[cfg(all(feature = "wayland-data-control", not(target_os = "android")))]
+ 		{
+ 			if std::env::var_os("WAYLAND_DISPLAY").is_some() {
+ 				// Wayland is available
+@@ -163,7 +163,7 @@ impl<'clipboard> Get<'clipboard> {
+ 	pub(crate) fn text(self) -> Result<String, Error> {
+ 		match self.clipboard {
+ 			Clipboard::X11(clipboard) => clipboard.get_text(self.selection),
+-			#[cfg(feature = "wayland-data-control")]
++			#[cfg(all(feature = "wayland-data-control", not(target_os = "android")))]
+ 			Clipboard::WlDataControl(clipboard) => clipboard.get_text(self.selection),
+ 		}
+ 	}
+@@ -172,7 +172,7 @@ impl<'clipboard> Get<'clipboard> {
+ 	pub(crate) fn image(self) -> Result<ImageData<'static>, Error> {
+ 		match self.clipboard {
+ 			Clipboard::X11(clipboard) => clipboard.get_image(self.selection),
+-			#[cfg(feature = "wayland-data-control")]
++			#[cfg(all(feature = "wayland-data-control", not(target_os = "android")))]
+ 			Clipboard::WlDataControl(clipboard) => clipboard.get_image(self.selection),
+ 		}
+ 	}
+@@ -180,7 +180,7 @@ impl<'clipboard> Get<'clipboard> {
+ 	pub(crate) fn html(self) -> Result<String, Error> {
+ 		match self.clipboard {
+ 			Clipboard::X11(clipboard) => clipboard.get_html(self.selection),
+-			#[cfg(feature = "wayland-data-control")]
++			#[cfg(all(feature = "wayland-data-control", not(target_os = "android")))]
+ 			Clipboard::WlDataControl(clipboard) => clipboard.get_html(self.selection),
+ 		}
+ 	}
+@@ -188,7 +188,7 @@ impl<'clipboard> Get<'clipboard> {
+ 	pub(crate) fn file_list(self) -> Result<Vec<PathBuf>, Error> {
+ 		match self.clipboard {
+ 			Clipboard::X11(clipboard) => clipboard.get_file_list(self.selection),
+-			#[cfg(feature = "wayland-data-control")]
++			#[cfg(all(feature = "wayland-data-control", not(target_os = "android")))]
+ 			Clipboard::WlDataControl(clipboard) => clipboard.get_file_list(self.selection),
+ 		}
+ 	}
+@@ -250,7 +250,7 @@ impl<'clipboard> Set<'clipboard> {
+ 				clipboard.set_text(text, self.selection, self.wait, self.exclude_from_history)
+ 			}
+ 
+-			#[cfg(feature = "wayland-data-control")]
++			#[cfg(all(feature = "wayland-data-control", not(target_os = "android")))]
+ 			Clipboard::WlDataControl(clipboard) => {
+ 				clipboard.set_text(text, self.selection, self.wait, self.exclude_from_history)
+ 			}
+@@ -263,7 +263,7 @@ impl<'clipboard> Set<'clipboard> {
+ 				clipboard.set_html(html, alt, self.selection, self.wait, self.exclude_from_history)
+ 			}
+ 
+-			#[cfg(feature = "wayland-data-control")]
++			#[cfg(all(feature = "wayland-data-control", not(target_os = "android")))]
+ 			Clipboard::WlDataControl(clipboard) => {
+ 				clipboard.set_html(html, alt, self.selection, self.wait, self.exclude_from_history)
+ 			}
+@@ -277,7 +277,7 @@ impl<'clipboard> Set<'clipboard> {
+ 				clipboard.set_image(image, self.selection, self.wait, self.exclude_from_history)
+ 			}
+ 
+-			#[cfg(feature = "wayland-data-control")]
++			#[cfg(all(feature = "wayland-data-control", not(target_os = "android")))]
+ 			Clipboard::WlDataControl(clipboard) => {
+ 				clipboard.set_image(image, self.selection, self.wait, self.exclude_from_history)
+ 			}
+@@ -293,7 +293,7 @@ impl<'clipboard> Set<'clipboard> {
+ 				self.exclude_from_history,
+ 			),
+ 
+-			#[cfg(feature = "wayland-data-control")]
++			#[cfg(all(feature = "wayland-data-control", not(target_os = "android")))]
+ 			Clipboard::WlDataControl(clipboard) => clipboard.set_file_list(
+ 				file_list,
+ 				self.selection,
+@@ -423,7 +423,7 @@ impl<'clipboard> Clear<'clipboard> {
+ 	fn clear_inner(self, selection: LinuxClipboardKind) -> Result<(), Error> {
+ 		match self.clipboard {
+ 			Clipboard::X11(clipboard) => clipboard.clear(selection),
+-			#[cfg(feature = "wayland-data-control")]
++			#[cfg(all(feature = "wayland-data-control", not(target_os = "android")))]
+ 			Clipboard::WlDataControl(clipboard) => clipboard.clear(selection),
+ 		}
+ 	}
+diff --git a/src/platform/mod.rs b/src/platform/mod.rs
+index 268eb47..781c41d 100644
+--- a/src/platform/mod.rs
++++ b/src/platform/mod.rs
+@@ -1,8 +1,8 @@
+-#[cfg(all(unix, not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))))]
++#[cfg(all(unix, not(any(target_os = "macos", target_os = "emscripten"))))]
+ mod linux;
+ #[cfg(all(
+ 	unix,
+-	not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
++	not(any(target_os = "macos", target_os = "emscripten"))
+ ))]
+ pub use linux::*;
+ 
