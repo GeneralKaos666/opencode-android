@@ -4,7 +4,9 @@
 #   bash tests/run.sh                    # syntax checks + every suite
 #   bash tests/run.sh install            # only tests/install.bats
 #   bash tests/run.sh tests/vendor.bats  # an explicit path works too
-#   bash tests/run.sh --update-golden    # refresh tests/golden/vendor.sha256
+#
+# Vendor checksums live in vendor/manifest.txt (written by
+# scripts/archive-vendors.sh); there is no separate golden file to refresh.
 #
 # Uses `bats` from PATH when present; otherwise a pinned bats-core is cloned
 # once into ${XDG_CACHE_HOME:-~/.cache}/opencode-android-tests (git + network
@@ -18,24 +20,6 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BATS_PIN="${BATS_PIN:-v1.11.1}"
 BATS_CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/opencode-android-tests/bats-core"
-
-update_golden() {
-    echo "==> refreshing tests/golden/vendor.sha256"
-    mkdir -p "$REPO_ROOT/tests/golden"
-    local natives=() f
-    for f in "$REPO_ROOT"/vendor/*; do
-        case "$f" in *.sha256|*/README.md) continue ;; esac
-        natives+=("$(basename "$f")")
-    done
-    (cd "$REPO_ROOT/vendor" &&
-        sha256sum "${natives[@]}" > "$REPO_ROOT/tests/golden/vendor.sha256")
-    cat "$REPO_ROOT/tests/golden/vendor.sha256"
-}
-
-if [ "${1:-}" = "--update-golden" ]; then
-    update_golden
-    exit 0
-fi
 
 echo "==> syntax check (bash -n)"
 for f in "$REPO_ROOT/install.sh" "$REPO_ROOT"/scripts/*.sh "$REPO_ROOT"/tests/*.sh; do

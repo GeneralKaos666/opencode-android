@@ -26,7 +26,7 @@
 #      VENDORS_RELEASE_TAG (vendors), GH_TOKEN (release upload/download).
 set -euo pipefail
 
-REPO_ROOT="${REPO_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+REPO_ROOT="${REPO_ROOT:-$(cd "${BASH_SOURCE[0]%/*}/.." && pwd)}"
 OUT="${OUT:-$REPO_ROOT/out}"
 WORK="${WORK:-$REPO_ROOT/work}"
 OPENTUI_VERSION="${OPENTUI_VERSION:-0.7.0}"
@@ -93,13 +93,13 @@ RUSTPTY_SO="vendor/librust_pty-${BUN_PTY_VERSION}-android-aarch64.so"
 # A local native is valid only when vendor/manifest.txt pins its bytes.
 manifest_ok() {
     local base
-    base="$(basename "$1")"
+    base="${1##*/}"
     (cd "$REPO_ROOT/vendor" && grep -F "  $base" manifest.txt | sha256sum -c -) >/dev/null 2>&1
 }
 
 # 0 fetched, 3 unavailable (caller builds), 4 mismatch (hard stop).
 fetch_native() {
-    bash "$REPO_ROOT/scripts/fetch-vendors.sh" "$(basename "$1")" --dir "$REPO_ROOT/vendor"
+    bash "$REPO_ROOT/scripts/fetch-vendors.sh" "${1##*/}" --dir "$REPO_ROOT/vendor"
 }
 
 # Replace one file's manifest line, keeping the file sorted by name.
@@ -128,7 +128,7 @@ if [ "$PLAN" = 1 ]; then
             case "$rc" in
                 0) NEED_LIB=false ;;
                 3) NEED_LIB=true ;;
-                *) echo "vendor manifest mismatch: $(basename "$LIB_FILE")" >&2; exit "$rc" ;;
+                *) echo "vendor manifest mismatch: ${LIB_FILE##*/}" >&2; exit "$rc" ;;
             esac
         fi
     fi
@@ -143,7 +143,7 @@ if [ "$PLAN" = 1 ]; then
             case "$rc" in
                 0) NEED_PTY=false ;;
                 3) NEED_PTY=true ;;
-                *) echo "vendor manifest mismatch: $(basename "$RUSTPTY_SO")" >&2; exit "$rc" ;;
+                *) echo "vendor manifest mismatch: ${RUSTPTY_SO##*/}" >&2; exit "$rc" ;;
             esac
         fi
     fi
@@ -183,7 +183,7 @@ BUILT_PTY=0
 
 ensure_lib() {
     local base rc=0
-    base="$(basename "$LIB_FILE")"
+    base="${LIB_FILE##*/}"
     if [ "$FORCE" != 1 ]; then
         if [ -f "$REPO_ROOT/$LIB_FILE" ] && manifest_ok "$REPO_ROOT/$LIB_FILE"; then
             cp -v "$REPO_ROOT/$LIB_FILE" "$OUT/libopentui.so"
@@ -217,7 +217,7 @@ ensure_lib() {
 
 ensure_pty() {
     local base rc=0
-    base="$(basename "$RUSTPTY_SO")"
+    base="${RUSTPTY_SO##*/}"
     if [ "$FORCE" != 1 ]; then
         if [ -f "$REPO_ROOT/$RUSTPTY_SO" ] && manifest_ok "$REPO_ROOT/$RUSTPTY_SO"; then
             cp -v "$REPO_ROOT/$RUSTPTY_SO" "$OUT/librust_pty_arm64.so"
@@ -258,14 +258,14 @@ if [ "$PUBLISH" = 1 ] && { [ "$BUILT_LIB" = 1 ] || [ "$BUILT_PTY" = 1 ]; }; then
     PUBLISHED=0
     if [ "$BUILT_LIB" = 1 ]; then
         gh release upload "$VENDORS_RELEASE_TAG" \
-            "$REPO_ROOT/$LIB_FILE" "$OUT/$(basename "$LIB_FILE").sha256" --clobber
+            "$REPO_ROOT/$LIB_FILE" "$OUT/${LIB_FILE##*/}.sha256" --clobber
         PUBLISHED=1
         git -C "$REPO_ROOT" add vendor/manifest.txt
         git -C "$REPO_ROOT" commit -m "vendor libopentui ${OPENTUI_VERSION} android-aarch64 (CI-built)"
     fi
     if [ "$BUILT_PTY" = 1 ]; then
         gh release upload "$VENDORS_RELEASE_TAG" \
-            "$REPO_ROOT/$RUSTPTY_SO" "$OUT/$(basename "$RUSTPTY_SO").sha256" --clobber
+            "$REPO_ROOT/$RUSTPTY_SO" "$OUT/${RUSTPTY_SO##*/}.sha256" --clobber
         PUBLISHED=1
         git -C "$REPO_ROOT" add vendor/manifest.txt
         git -C "$REPO_ROOT" commit -m "vendor rust_pty ${BUN_PTY_VERSION} android-aarch64 (CI-built)"

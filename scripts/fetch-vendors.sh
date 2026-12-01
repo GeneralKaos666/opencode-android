@@ -21,7 +21,7 @@
 # An unavailable asset (exit 3) is the signal to build from source instead.
 set -euo pipefail
 
-REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+REPO_ROOT="$(cd "${BASH_SOURCE[0]%/*}/.." && pwd)"
 DIR="$REPO_ROOT/vendor"
 MANIFEST="$REPO_ROOT/vendor/manifest.txt"
 BASE_URL="${VENDORS_BASE_URL:-}"
@@ -58,7 +58,7 @@ while [ $# -gt 0 ]; do
 done
 [ -n "$FILE" ] || { usage >&2; exit 2; }
 
-BASE="$(basename "$FILE")"
+BASE="${FILE##*/}"
 [ -f "$MANIFEST" ] || die 5 "no manifest at $MANIFEST"
 SHA="$(awk -v f="$BASE" '$2 == f { print $1; exit }' "$MANIFEST")"
 [ -n "$SHA" ] || die 5 "no manifest entry for $BASE"

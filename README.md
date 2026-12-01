@@ -232,16 +232,17 @@ rebuilds the chosen tag (same revision replaces its existing release).
   musl opentui selection, loader android→linux-musl mapping,
   `getBackend` android→inotify).
 - Renderer: `libopentui.so` cross-compiled for bionic with Zig 0.17 + NDK
-  r28, **vendored per version** under `vendor/` and embedded into the CLI
-  (source builds run only when a new opentui version has no vendored lib —
-  see `vendor/README.md`). No android asset exists upstream, so the musl
+  r28, **published per version** on the `vendors` GitHub release and
+  embedded into the CLI (CI fetches the verified asset and builds from
+  source only when a new opentui version is absent — see
+  `vendor/README.md`). No android asset exists upstream, so the musl
   slot + loader mapping is the only embedding path (by design).
 - PTY: the `opencode-pty` daemon is upstream's static musl build
   (`@opencode/pty-linux-arm64-musl`, embedded through the android→musl
   slot) — it runs on bionic, and `patches/daemon-pty-socket-android.patch`
   points its socket root at `$TMPDIR` (`/tmp` is not writable on Android).
   The `librust_pty` cdylib is cross-compiled with cargo + NDK r28
-  (**vendored per version**) and swapped into bun-pty's slot pre-build
+  (**published per version**) and swapped into bun-pty's slot pre-build
   (bun-pty ships no Android prebuild). Wrapper sets `LD_LIBRARY_PATH`
   for `libc++_shared.so`. Node-pty SEA path stays unused (Bun binary only).
 
@@ -256,7 +257,6 @@ bats-core once if `bats` is not installed):
 ```sh
 bash tests/run.sh                  # syntax checks + all suites
 bash tests/run.sh install          # one suite
-bash tests/run.sh --update-golden  # refresh vendor golden checksums
 ```
 
 CI runs them on every push and PR (`.github/workflows/tests.yml`).
@@ -279,7 +279,7 @@ Fast, local stages work anywhere via `make` (`make help` lists targets):
 ```sh
 make test               # bats suite (TEST=install for one suite)
 make lint               # shellcheck (+ actionlint if installed)
-make check-vendor       # golden checksum + ELF gates for vendor/
+make check-vendor       # manifest checksums + ELF gates for vendor/
 make vendors            # verify vendor cache, stage natives into out/
 make package UPSTREAM_TAG=v2.2.4   # zip/deb/pacman from a prebuilt CLI (SUFFIX=2 for a packaging-only rebuild)
 make apt-repo           # signed APT repo from out/*.deb (SIGN=0 skips gpg)
@@ -293,27 +293,36 @@ make clean              # remove work/, out/, upstream/, dist/, apt-repo/
 dpkg-dev xz-utils` on Debian/Ubuntu). It fails clearly when the binary or
 `UPSTREAM_TAG` is missing.
 
-Vendor rebuilds (`scripts/build-vendors.sh`, also via `make vendors`) reuse
-the `vendor/` cache per native version and only build what is missing:
+Vendor rebuilds (`scripts/build-vendors.sh`, also via `make vendors`) resolve
+each native in order — local file, verified fetch from the `vendors` release,
+source build — and only build what is missing:
 
 ```sh
 make vendors VENDORS=pty FORCE=1   # rebuild librust_pty (needs cargo + NDK)
 ```
 
 Rebuilding from source needs Zig 0.17 + NDK r28 (renderer) or cargo +
-NDK r28 (librust_pty); without `--commit` nothing is written back. Committing new
-vendor files happens in CI: the release workflow builds missing natives
-itself, and `.github/workflows/build-vendors.yml` (manual dispatch: pick
-`vendors`, set `force`, optionally resolve versions from `upstream_tag`)
-is the manual counterpart.
+NDK r28 (librust_pty). Local runs stage the result into `out/` and leave
+`vendor/` untouched; CI runs the script with `--publish`, which uploads the
+new native to the `vendors` release and commits only `vendor/manifest.txt`.
+`.github/workflows/build-vendors.yml` is the manual counterpart (dispatch:
+pick `vendors`, set `force`, optionally resolve versions from
+`upstream_tag`).
+
+Old tags whose natives predate the release can still be rebuilt after a
+manual download:
+
+```sh
+gh release download vendors -p 'libopentui-0.9.9-android-aarch64.so' -O vendor/
+```
 
 The full native build (upstream clone → patches → Zig/NDK renderer +
 cargo/NDK librust_pty → Bun compile → package → release) runs in CI on
 Linux x86_64 — see [`.github/workflows/build-daily.yml`](.github/workflows/build-daily.yml).
 To reproduce it by hand you need Zig 0.17, Android NDK r28b, Rust with the
 `aarch64-linux-android` target, and the Bun version pinned per release;
-`vendor/` caches the resulting natives per version so repeat builds skip
-the toolchain entirely (see `vendor/README.md`).
+natives published on the `vendors` release make repeat builds skip the
+toolchain entirely (see `vendor/README.md`).
 
 ## Troubleshooting
 
