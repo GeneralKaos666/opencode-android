@@ -21,14 +21,18 @@
 # An unavailable asset (exit 3) is the signal to build from source instead.
 set -euo pipefail
 
-REPO_ROOT="${REPO_ROOT:-$(cd "${BASH_SOURCE[0]%/*}/.." && pwd)}"
+case "${BASH_SOURCE[0]}" in
+    */*) SELF_DIR="${BASH_SOURCE[0]%/*}" ;;
+    *) SELF_DIR="." ;;
+esac
+REPO_ROOT="${REPO_ROOT:-$(cd "$SELF_DIR/.." && pwd)}"
 DIR="$REPO_ROOT/vendor"
 MANIFEST="$REPO_ROOT/vendor/manifest.txt"
 BASE_URL="${VENDORS_BASE_URL:-}"
 TAG="${VENDORS_RELEASE_TAG:-vendors}"
 
 usage() {
-    sed -n '2,22p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+    awk 'NR == 1 { next } /^#/ { sub(/^# ?/, ""); print; next } { exit }' "${BASH_SOURCE[0]}"
 }
 
 die() {

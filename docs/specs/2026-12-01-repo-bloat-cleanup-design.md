@@ -191,14 +191,18 @@ git -C /tmp/restore-check rev-list --count refs/heads/gh-pages # 23
 git -C /tmp/restore-check cat-file -e refs/heads/master:vendor/libopentui-0.9.9-android-aarch64.so
 ```
 
-Restore procedure if the rewrite must be undone:
+Restore procedure if the rewrite must be undone (`gh auth setup-git` once per
+machine so the push can authenticate):
 
 ```sh
 git clone --mirror "$BK/mirror.git" "$BK/restore.git"
 cd "$BK/restore.git"
 git remote add origin https://github.com/GeneralKaos666/opencode-android.git
-git push --force origin 'refs/heads/*:refs/heads/*'
+git push --force origin refs/heads/master:refs/heads/master
 git push --force origin 'refs/tags/*:refs/tags/*'
 ```
 
-The `vendors` release assets are unaffected by a source restore.
+`gh-pages` is intentionally not restored: its 23-commit, ~1.5 GB pool history
+is what this work removed. Recreate the branch by dispatching `apt-repo` after
+the restore instead. The `vendors` release assets are unaffected by a source
+restore.

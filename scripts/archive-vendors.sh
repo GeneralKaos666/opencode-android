@@ -11,14 +11,18 @@
 # release is the only copy of those natives.
 set -euo pipefail
 
-REPO_ROOT="$(cd "${BASH_SOURCE[0]%/*}/.." && pwd)"
+case "${BASH_SOURCE[0]}" in
+    */*) SELF_DIR="${BASH_SOURCE[0]%/*}" ;;
+    *) SELF_DIR="." ;;
+esac
+REPO_ROOT="${REPO_ROOT:-$(cd "$SELF_DIR/.." && pwd)}"
 TAG="${VENDORS_RELEASE_TAG:-vendors}"
 MANIFEST="$REPO_ROOT/vendor/manifest.txt"
 REPO="${GH_REPO:-${GITHUB_REPOSITORY:-}}"
 DRY_RUN=0
 
 usage() {
-    sed -n '2,12p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+    awk 'NR == 1 { next } /^#/ { sub(/^# ?/, ""); print; next } { exit }' "${BASH_SOURCE[0]}"
 }
 
 while [ $# -gt 0 ]; do

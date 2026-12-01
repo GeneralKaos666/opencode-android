@@ -20,6 +20,11 @@ assets (`<name>` plus a `<name>.sha256` sidecar):
 | `librust_pty-<version>-android-aarch64.so` | bionic cdylib from `sursaone/bun-pty`'s rust-pty crate (cargo + NDK r28, `../scripts/build-rust-pty-android-ci.sh`); overwrites bun-pty's glibc `librust_pty_arm64.so` pre-build, because the loader picks that filename for arm64, including Android |
 | `opencode-pty-<version>-android-aarch64` | **legacy** bionic daemons (`anomalyco/opencode-pty` + `patches/opencode-pty-socket-tmpdir.patch`, built by the old `scripts/build-pty-android-ci.sh`; patch and script are in git history). Kept only so `workflow_dispatch` rebuilds of pre-`0.3.3` tags still embed a daemon whose socket root honours `$TMPDIR`. Current releases embed upstream's static musl package instead |
 
+`vendors` is a lightweight tag pointing at the newest app commit at the time
+the release was created. Treat it as a release anchor, not a version: assets
+are append-only, and `--clobber` replaces one only when the same native
+version is rebuilt.
+
 ## Resolution order
 
 `scripts/build-vendors.sh` resolves each native in this order:

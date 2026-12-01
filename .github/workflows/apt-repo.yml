@@ -75,7 +75,6 @@ jobs:
           git checkout --quiet --orphan "$PAGES_BRANCH"
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-
       - name: Download release debs
         env:
           INPUT_TAG: ${{ inputs.tag }}
@@ -89,17 +88,22 @@ jobs:
             echo "publishing single tag: $INPUT_TAG"
             gh release download "$INPUT_TAG" --repo "$REPO" --pattern '*.deb' --clobber
           else
-            echo "publishing every *-android release"
-            tags="$(gh release list --repo "$REPO" --limit 200 --json tagName --jq '.[].tagName')"
+            # The branch is rebuilt with --keep 1, so only the newest release
+            # that ships a .deb matters; downloading all of them would pull
+            # >1 GB to throw it away.
+            echo "publishing the newest *-android release with a .deb"
+            tags="$(gh release list --repo "$REPO" --limit 200 \
+              --json tagName,publishedAt \
+              --jq 'sort_by(.publishedAt) | reverse | .[].tagName')"
             found=0
             for tag in $tags; do
               case "$tag" in
                 *-android|*-android-r[0-9]*)
                   if gh release download "$tag" --repo "$REPO" --pattern '*.deb' --clobber 2>/dev/null; then
                     found=$((found + 1))
-                  else
-                    echo "no .deb assets on $tag, skipping"
+                    break
                   fi
+                  echo "no .deb assets on $tag, trying the previous release"
                   ;;
               esac
             done

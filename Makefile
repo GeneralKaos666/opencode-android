@@ -32,7 +32,7 @@ help:
 	@echo "Targets:"
 	@echo "  test          run the bats suite (TEST=<suite> for one suite)"
 	@echo "  lint          shellcheck scripts + actionlint workflows (if installed)"
-	@echo "  check-vendor  golden checksum + ELF gates for vendor/ natives"
+	@echo "  check-vendor  manifest checksums + ELF gates for present vendor natives"
 	@echo "  vendors       verify/stage vendor cache (VENDORS=..., FORCE=1 rebuilds)"
 	@echo "  package       build zip/deb/pacman from a prebuilt CLI (needs UPSTREAM_TAG)"
 	@echo "  apt-repo      build signed APT repo from OUT/*.deb (SIGN=0 skips gpg)"

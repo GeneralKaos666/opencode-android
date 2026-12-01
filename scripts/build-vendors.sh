@@ -26,7 +26,11 @@
 #      VENDORS_RELEASE_TAG (vendors), GH_TOKEN (release upload/download).
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "${BASH_SOURCE[0]%/*}" && pwd)"
+case "${BASH_SOURCE[0]}" in
+    */*) SELF_DIR="${BASH_SOURCE[0]%/*}" ;;
+    *) SELF_DIR="." ;;
+esac
+SCRIPT_DIR="$(cd "$SELF_DIR" && pwd)"
 REPO_ROOT="${REPO_ROOT:-$(cd "$SCRIPT_DIR/.." && pwd)}"
 OUT="${OUT:-$REPO_ROOT/out}"
 WORK="${WORK:-$REPO_ROOT/work}"
@@ -44,7 +48,7 @@ PLAN=0
 PUBLISH=0
 
 usage() {
-    sed -n '2,28p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+    awk 'NR == 1 { next } /^#/ { sub(/^# ?/, ""); print; next } { exit }' "${BASH_SOURCE[0]}"
 }
 
 while [ $# -gt 0 ]; do

@@ -101,6 +101,13 @@ run_vendors() {
     assert_contains "$output" "--vendors"
     assert_contains "$output" "--force"
     assert_contains "$output" "--publish"
+    assert_not_contains "$output" "set -euo pipefail"
+}
+
+@test "runs when invoked without a path from inside scripts/" {
+    run bash -c "cd '$SCRIPTS' && bash build-vendors.sh --help"
+    assert_success
+    assert_contains "$output" "--publish"
 }
 
 @test "--force without a toolchain fails before doing anything" {
