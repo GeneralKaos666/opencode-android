@@ -24,6 +24,9 @@ clone_at() {
         git -C "$dir" fetch -q --unshallow origin 2>/dev/null || git -C "$dir" fetch -q origin
     fi
     git -C "$dir" checkout -q --detach "$rev"
+    # Re-runs must start from the pinned tree, not a previous patch/staging pass.
+    git -C "$dir" reset -q --hard
+    git -C "$dir" clean -qfd
 }
 
 apply_patch() {
@@ -47,8 +50,18 @@ echo "==> opencode-rune $OPENCODE_RUNE_REV"
 clone_at https://github.com/anomalyco/opencode-rune.git "$OPENCODE_RUNE_REV" "$WORK/opencode-rune"
 apply_patch "$WORK/opencode-rune" "$REPO_ROOT/patches/opencode-rune-android.patch"
 
-# arboard 3.7 has no Android platform; its X11 backend is enabled for Termux.
+# arboard has no Android platform; fetch the pinned crate, apply the X11 patch, stage it as the
+# `[patch.crates-io]` path dependency (`vendor/arboard`).
+CRATE="$WORK/arboard-${ARBOARD_VERSION}.crate"
+if [ ! -f "$CRATE" ]; then
+    curl -fsSL -o "$CRATE" "https://static.crates.io/crates/arboard/arboard-${ARBOARD_VERSION}.crate"
+fi
+echo "${ARBOARD_SHA256}  ${CRATE}" | sha256sum -c - >/dev/null
+rm -rf "$WORK/arboard-src"
+mkdir -p "$WORK/arboard-src"
+tar -xzf "$CRATE" -C "$WORK/arboard-src"
+apply_patch "$WORK/arboard-src/arboard-${ARBOARD_VERSION}" "$REPO_ROOT/patches/arboard-android-x11.patch"
 rm -rf "$WORK/opencode-rune/vendor/arboard"
 mkdir -p "$WORK/opencode-rune/vendor"
-cp -R "$REPO_ROOT/vendor/arboard-rune" "$WORK/opencode-rune/vendor/arboard"
-echo "staged: vendor/arboard"
+cp -R "$WORK/arboard-src/arboard-${ARBOARD_VERSION}" "$WORK/opencode-rune/vendor/arboard"
+echo "staged: vendor/arboard (patched ${ARBOARD_VERSION})"

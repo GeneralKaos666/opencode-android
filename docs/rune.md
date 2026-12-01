@@ -42,8 +42,10 @@ Pinned in `rune.env`:
 - `rust-toolchain.toml`: pinned to 1.100.1. Rust 1.99 uses pthread-key TLS on Android and this app
   exceeds bionic's 128-key limit (`fatal runtime error: out of TLS keys`); 1.100 uses native TLS.
 
-`vendor/arboard-rune/` is arboard 3.7 with its X11 platform enabled for Android and Wayland
-compiled out.
+`patches/arboard-android-x11.patch` applies to the pinned `arboard` crate (`ARBOARD_VERSION`,
+SHA-256 in `rune.env`): its X11 platform is enabled for Android and Wayland compiled out.
+`scripts/fetch-rune.sh` downloads the crate from crates.io, verifies the checksum, applies the
+patch and stages it as the `vendor/arboard` path dependency.
 
 ## Build and package
 
