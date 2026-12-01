@@ -1,0 +1,125 @@
+#!/usr/bin/env bash
+# Package the opencode-rune GUI as a Termux deb (+ zip) for aarch64.
+# Runs anywhere with dpkg-deb (Linux CI or Termux). Input: out/rune/opencode-desktop.
+# Env: REPO_ROOT, WORKSPACE, WORK, OUT, RUNE_APP_VERSION, RUNE_VERSION_SUFFIX.
+set -euo pipefail
+umask 022
+
+REPO_ROOT="${REPO_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+WORKSPACE="${WORKSPACE:-$REPO_ROOT}"
+WORK="${WORK:-$WORKSPACE/work}"
+OUT="${OUT:-$WORKSPACE/out}"
+
+# shellcheck source=../rune.env
+source "$REPO_ROOT/rune.env"
+VER="${RUNE_APP_VERSION:?rune.env has no RUNE_APP_VERSION}"
+SUFFIX="${RUNE_VERSION_SUFFIX:-1}"
+case "$SUFFIX" in ''|*[!0-9]*|0) echo "RUNE_VERSION_SUFFIX must be a positive integer" >&2; exit 1 ;; esac
+
+BIN="$OUT/rune/opencode-desktop"
+test -x "$BIN" || { echo "missing GUI binary: $BIN" >&2; exit 1; }
+
+PKG=opencode-rune
+DEB_VERSION="${VER}-${SUFFIX}"
+PREFIX_DIR="$WORK/rune-flat/data/data/com.termux/files/usr"
+STAGE="$WORK/rune-flat"
+rm -rf "$STAGE"
+mkdir -p "$PREFIX_DIR/bin" "$PREFIX_DIR/libexec/$PKG" \
+    "$PREFIX_DIR/share/applications" "$PREFIX_DIR/share/doc/$PKG" \
+    "$STAGE/DEBIAN"
+chmod 755 "$STAGE" "$STAGE/DEBIAN"
+
+echo "==> payload"
+cp -f "$BIN" "$PREFIX_DIR/libexec/$PKG/opencode-desktop"
+chmod 755 "$PREFIX_DIR/libexec/$PKG/opencode-desktop"
+
+cat > "$PREFIX_DIR/bin/$PKG" <<'WEOF'
+#!/data/data/com.termux/files/usr/bin/sh
+# opencode-rune - OpenCode (Rune) GUI on Termux, as an X11 client of termux-x11.
+set -eu
+PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
+BIN="$PREFIX/libexec/opencode-rune/opencode-desktop"
+[ -x "$BIN" ] || { echo "opencode-rune: missing $BIN" >&2; exit 127; }
+
+: "${DISPLAY:=:0}"
+export DISPLAY
+
+# Termux's OpenCode service registers under its own channel and binds 0.0.0.0; the GUI speaks to
+# 127.0.0.1 and reads the same file for its Basic-auth password.
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/opencode"
+REGISTRATION="$STATE_DIR/service-android-termux.json"
+if [ -z "${OPENCODE_DESKTOP_SERVER_CHANNEL:-}" ] && [ -f "$REGISTRATION" ]; then
+    export OPENCODE_DESKTOP_SERVER_CHANNEL=android-termux
+fi
+
+# Vulkan through lavapipe: the other installed ICDs do not expose VK_KHR_xlib_surface.
+export WGPU_BACKEND="${WGPU_BACKEND:-vulkan}"
+if [ -z "${VK_ICD_FILENAMES:-}" ] && [ -f "$PREFIX/share/vulkan/icd.d/lvp_icd.aarch64.json" ]; then
+    export VK_ICD_FILENAMES="$PREFIX/share/vulkan/icd.d/lvp_icd.aarch64.json"
+fi
+
+if [ "$#" -eq 0 ] && [ -f "$REGISTRATION" ]; then
+    url="$(sed -n 's/.*"url":"\(http[^"]*\)".*/\1/p' "$REGISTRATION")"
+    case "$url" in
+        http://0.0.0.0:*) set -- --server "http://127.0.0.1:${url##*:}" ;;
+        http://*) set -- --server "$url" ;;
+    esac
+fi
+
+exec "$BIN" "$@"
+WEOF
+chmod 755 "$PREFIX_DIR/bin/$PKG"
+
+cat > "$PREFIX_DIR/share/applications/$PKG.desktop" <<DEOF
+[Desktop Entry]
+Type=Application
+Name=OpenCode (Rune)
+Comment=OpenCode desktop client
+Exec=opencode-rune
+Terminal=false
+Categories=Development;
+DEOF
+
+cp -f "$REPO_ROOT/LICENSE" "$PREFIX_DIR/share/doc/$PKG/copyright"
+cat > "$PREFIX_DIR/share/doc/$PKG/README" <<'REOF'
+opencode-rune is the OpenCode (Rune) desktop GUI built for Termux (aarch64, bionic).
+
+It is an X11 client: start a display first (`tx11start`, or the Termux:X11 app), then run
+`opencode-rune`. It connects to Termux's OpenCode service (`opencode serve --service`) through the
+registration in $XDG_STATE_HOME/opencode/service-android-termux.json.
+
+Runtime: Vulkan through lavapipe (mesa-vulkan-icd-swrast). Browser panes report unsupported on
+Android (no CEF build); the terminal pane needs a local OpenCode server for persistent PTYs.
+REOF
+
+cat > "$STAGE/DEBIAN/control" <<CEOF
+Package: $PKG
+Version: $DEB_VERSION
+Architecture: aarch64
+Maintainer: GeneralKaos666
+Section: x11
+Priority: optional
+Homepage: https://github.com/GeneralKaos666/opencode-android
+Depends: libc++, libx11, libxcb, libxkbcommon, libxcursor, libxrandr, libxi, libxinerama, vulkan-loader, mesa-vulkan-icd-swrast | mesa-vulkan-icd-freedreno, fontconfig
+Description: OpenCode (Rune) desktop GUI for Termux
+ Native aarch64/bionic build of the OpenCode (Rune) desktop client, running as an
+ X11 client of termux-x11 without proot or glibc.
+CEOF
+
+echo "==> deb"
+mkdir -p "$OUT"
+DEB="$OUT/${PKG}_${DEB_VERSION}_aarch64.deb"
+dpkg-deb --root-owner-group -Zxz --build "$STAGE" "$DEB" >/dev/null
+
+echo "==> zip"
+ZIP_STAGE="$WORK/rune-zip"
+rm -rf "$ZIP_STAGE"
+mkdir -p "$ZIP_STAGE"
+cp -f "$BIN" "$ZIP_STAGE/opencode-desktop"
+cp -f "$PREFIX_DIR/bin/$PKG" "$ZIP_STAGE/$PKG"
+chmod 755 "$ZIP_STAGE/$PKG" "$ZIP_STAGE/opencode-desktop"
+ZIP="$OUT/${PKG}-${DEB_VERSION}-aarch64.zip"
+(cd "$ZIP_STAGE" && zip -q -r "$ZIP" .)
+
+(cd "$OUT" && sha256sum "$(basename "$DEB")" "$(basename "$ZIP")" > "${PKG}-${DEB_VERSION}-SHA256SUMS")
+echo "packaged: $DEB"
