@@ -27,6 +27,9 @@ What you get:
 - TUI, recursive file watching, and PTY/shell execution verified on-device.
 - Updates through `pkg upgrade`, like any other program.
 
+A separate `opencode-rune` package carries the OpenCode (Rune) GUI for Termux:X11 (see
+[`docs/rune.md`](docs/rune.md)).
+
 ## Contents
 
 - [Prerequisites](#prerequisites)

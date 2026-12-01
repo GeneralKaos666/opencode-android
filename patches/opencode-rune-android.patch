@@ -1,0 +1,369 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index b48b63a..16e4627 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -76,19 +76,19 @@ license = "MIT"
+ # Rune's default features less two the app doesn't use: `embedded-fonts` (the app registers its own
+ # faces, so Rune's bundled Inter was 1.25 MB nobody drew with) and `ogg-audio` (Ogg and Opus audio
+ # for macOS video, which apps/desktop turns on for macOS alone).
+-rune = { git = "https://github.com/anomalyco/rune", rev = "c52eab5944f33fda2f959c0be4237c4e6202b565", default-features = false, features = ["accessibility", "dbus", "metal-backend", "svg"] }
+-rune-kit = { git = "https://github.com/anomalyco/rune", rev = "c52eab5944f33fda2f959c0be4237c4e6202b565" }
+-rune-luau = { git = "https://github.com/anomalyco/rune", rev = "c52eab5944f33fda2f959c0be4237c4e6202b565" }
+-rune-mermaid = { git = "https://github.com/anomalyco/rune", rev = "c52eab5944f33fda2f959c0be4237c4e6202b565" }
+-rune-theme-opencode = { git = "https://github.com/anomalyco/rune", rev = "c52eab5944f33fda2f959c0be4237c4e6202b565" }
+-rune-fx = { git = "https://github.com/anomalyco/rune", rev = "c52eab5944f33fda2f959c0be4237c4e6202b565" }
+-rune-i18n = { git = "https://github.com/anomalyco/rune", rev = "c52eab5944f33fda2f959c0be4237c4e6202b565" }
+-procwatch = { git = "https://github.com/anomalyco/rune", rev = "c52eab5944f33fda2f959c0be4237c4e6202b565" }
+-rune-knobs = { git = "https://github.com/anomalyco/rune", rev = "c52eab5944f33fda2f959c0be4237c4e6202b565" }
+-rune-mac = { git = "https://github.com/anomalyco/rune", rev = "c52eab5944f33fda2f959c0be4237c4e6202b565" }
+-rune-notify = { git = "https://github.com/anomalyco/rune", rev = "c52eab5944f33fda2f959c0be4237c4e6202b565" }
+-rune-perf = { git = "https://github.com/anomalyco/rune", rev = "c52eab5944f33fda2f959c0be4237c4e6202b565" }
+-rune-register = { git = "https://github.com/anomalyco/rune", rev = "c52eab5944f33fda2f959c0be4237c4e6202b565" }
++rune = { path = "../rune/crates/rune", default-features = false, features = ["accessibility", "android-x11", "dbus", "metal-backend", "svg"] }
++rune-kit = { path = "../rune/crates/rune-kit" }
++rune-luau = { path = "../rune/crates/rune-luau" }
++rune-mermaid = { path = "../rune/crates/rune-mermaid" }
++rune-theme-opencode = { path = "../rune/themes/opencode" }
++rune-fx = { path = "../rune/crates/rune-fx" }
++rune-i18n = { path = "../rune/crates/rune-i18n" }
++procwatch = { path = "../rune/crates/procwatch" }
++rune-knobs = { path = "../rune/crates/rune-knobs" }
++rune-mac = { path = "../rune/crates/rune-mac" }
++rune-notify = { path = "../rune/crates/rune-notify" }
++rune-perf = { path = "../rune/crates/rune-perf" }
++rune-register = { path = "../rune/crates/rune-register" }
+ base64 = "0.22"
+ mlua = { git = "https://github.com/mlua-rs/mlua", rev = "a0ad4535fc72ba89967a931c5be57b162b5f0f3f", features = ["luau"] }
+ polling = "3.11"
+@@ -99,6 +99,8 @@ ureq = { version = "3.4", default-features = false }
+ url = "2"
+ 
+ [patch.crates-io]
++# arboard 3.7 ships no Android platform; its X11 backend is what a Termux X11 build needs.
++arboard = { path = "vendor/arboard" }
+ # mimalloc with small pages committed on demand too and Linux THP disabled per-VMA via MADV_NOHUGEPAGE
+ # (`vendor/libmimalloc-sys.patch`): ~11 MB less on Windows Home, ~46 MB less anon RSS on Linux THP=always
+ # distros (Fedora, Debian) without inheriting PR_SET_THP_DISABLE into child shells. Keep the version equal
+@@ -107,31 +109,31 @@ libmimalloc-sys = { path = "vendor/libmimalloc-sys" }
+ # Rune's wgpu-hal (wgpu-hal as published plus `dx12::Instance::expose_adapter`, partial presents, and
+ # removed-device fence handling, `vendor/wgpu-hal` in the Rune repo), at the Rune rev pinned above.
+ # Keep the rev equal to the `rune` rev.
+-wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "c52eab5944f33fda2f959c0be4237c4e6202b565" }
++wgpu-hal = { path = "../rune/vendor/wgpu-hal" }
+ # Rune's winit (winit 0.30 as published plus `vendor/winit.patch`: a new Windows window isn't added again
+ # to the taskbar it's already on, which cost CoInitializeEx and a TaskbarList COM object on the UI
+ # thread before the first frame, and Wayland `content_corner_radius`). Keep the rev equal to the `rune` rev.
+-winit = { git = "https://github.com/anomalyco/rune", rev = "c52eab5944f33fda2f959c0be4237c4e6202b565" }
++winit = { path = "../rune/vendor/winit" }
+ # Rune's sctk-adwaita (as published plus `vendor/sctk-adwaita.patch`: rounded bottom corners on Wayland
+ # client-side frames and `AdwaitaFrame::content_corner_radius`). Keep the rev equal to the `rune` rev.
+-sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "c52eab5944f33fda2f959c0be4237c4e6202b565" }
++sctk-adwaita = { path = "../rune/vendor/sctk-adwaita" }
+ # Rune's accesskit_windows (0.35.2 as published plus `vendor/accesskit_windows.patch`: headings and
+ # landmarks reach UI Automation; a field past 64 KiB keeps its text pattern). At the same rev as `rune`.
+-accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "c52eab5944f33fda2f959c0be4237c4e6202b565" }
++accesskit_windows = { path = "../rune/vendor/accesskit_windows" }
+ # Rune's accesskit_macos (0.27.2 as published plus `vendor/accesskit_macos.patch`: headings reach
+ # VoiceOver as AppKit's AXHeading with their level; a field past 64 KiB keeps its line ranges). At the same
+ # rev as `rune`.
+-accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "c52eab5944f33fda2f959c0be4237c4e6202b565" }
++accesskit_macos = { path = "../rune/vendor/accesskit_macos" }
+ # Rune's parley_engine (0.12.0 as published plus `vendor/parley_engine.patch`: UAX #9 rule L1 at a
+ # paragraph's end, so Unicode's BidiTest.txt passes whole; segmenters and font metrics made once,
+ # not for every text and run). Keep the rev equal to the `rune` rev.
+-parley_engine = { git = "https://github.com/anomalyco/rune", rev = "c52eab5944f33fda2f959c0be4237c4e6202b565" }
++parley_engine = { path = "../rune/vendor/parley_engine" }
+ # Rune's naga (30.0.1 as published plus `vendor/naga.patch`: constant-folding an expression to an earlier
+ # handle neither stretches nor inverts an `Emit` range, gfx-rs/wgpu#7793; rune#1815). Keep the rev equal to the `rune` rev.
+-naga = { git = "https://github.com/anomalyco/rune", rev = "c52eab5944f33fda2f959c0be4237c4e6202b565" }
++naga = { path = "../rune/vendor/naga" }
+ # Rune's accesskit_atspi_common (0.21.1 as published plus `vendor/accesskit_atspi_common.patch`: item roles read their
+ # own `size_of_set`; rune#1819). Keep the rev equal to the `rune` rev.
+-accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "c52eab5944f33fda2f959c0be4237c4e6202b565" }
++accesskit_atspi_common = { path = "../rune/vendor/accesskit_atspi_common" }
+ 
+ # Keep dependencies lean in dev (opt-level = 1 cuts cold build time, RAM, and target/ size
+ # across Windows/macOS/Linux), while keeping full -O3 on the small set of CPU-hot crates
+diff --git a/apps/desktop/Cargo.toml b/apps/desktop/Cargo.toml
+index e207781..8f03849 100644
+--- a/apps/desktop/Cargo.toml
++++ b/apps/desktop/Cargo.toml
+@@ -147,6 +147,12 @@ sha2 = { version = "0.10", features = ["asm"] }
+ browser-pane = { path = "../../crates/browser-pane", features = ["engine"] }
+ libc = "0.2"
+ 
++# Android compiles the engine's protocol code, but no artifact ships for it: `initial_status` stays
++# `EngineStatus::Unsupported`, so no download or spawn is ever attempted.
++[target.'cfg(target_os = "android")'.dependencies]
++browser-pane = { path = "../../crates/browser-pane", features = ["engine"] }
++libc = "0.2"
++
+ [target.'cfg(target_os = "windows")'.dependencies]
+ browser-pane = { path = "../../crates/browser-pane", features = ["engine"] }
+ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_Networking_WinSock", "Win32_Storage_FileSystem", "Win32_System_Console", "Win32_System_Diagnostics_Debug", "Win32_System_Diagnostics_ToolHelp", "Win32_System_JobObjects", "Win32_System_LibraryLoader", "Win32_System_Memory", "Win32_System_Power", "Win32_System_ProcessStatus", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_System_WindowsProgramming", "Win32_UI_Controls", "Win32_UI_WindowsAndMessaging"] }
+diff --git a/apps/desktop/src/workspace/lifecycle/launch/last_exit/os.rs b/apps/desktop/src/workspace/lifecycle/launch/last_exit/os.rs
+index 35c7dc2..e299da9 100644
+--- a/apps/desktop/src/workspace/lifecycle/launch/last_exit/os.rs
++++ b/apps/desktop/src/workspace/lifecycle/launch/last_exit/os.rs
+@@ -220,13 +220,13 @@ fn siginfo_fault_addr(info: *mut libc::siginfo_t) -> usize {
+     if info.is_null() {
+         return 0;
+     }
+-    #[cfg(target_os = "linux")]
++    #[cfg(any(target_os = "linux", target_os = "android"))]
+     // SAFETY: private helper called only from `on_fatal_signal` (`SA_SIGINFO`) with the kernel's
+     // `siginfo_t` pointer, checked non-null above; `si_addr` reads a POD pointer field.
+     unsafe {
+         (*info).si_addr() as usize
+     }
+-    #[cfg(not(target_os = "linux"))]
++    #[cfg(not(any(target_os = "linux", target_os = "android")))]
+     // SAFETY: private helper called only from `on_fatal_signal` (`SA_SIGINFO`) with the kernel's
+     // `siginfo_t` pointer, checked non-null above.
+     unsafe {
+diff --git a/crates/browser-pane/src/installer.rs b/crates/browser-pane/src/installer.rs
+index f6fa505..caa59d2 100644
+--- a/crates/browser-pane/src/installer.rs
++++ b/crates/browser-pane/src/installer.rs
+@@ -18,22 +18,22 @@ use sha2::{Digest, Sha256};
+ /// protocol change); a release of a newer CEF with the same revision is an update for every app
+ /// that accepts it.
+ pub const ENGINE_REVISION: u32 = 33;
+-#[cfg(not(any(windows, target_os = "linux")))]
++#[cfg(not(any(windows, target_os = "linux", target_os = "android")))]
+ pub const ENGINE_BUNDLE_NAME: &str = "OpenCode Browser Engine.app";
+-#[cfg(not(any(windows, target_os = "linux")))]
++#[cfg(not(any(windows, target_os = "linux", target_os = "android")))]
+ pub const ENGINE_BIN_REL: &str = "Contents/MacOS/opencode-browser-engine";
+-#[cfg(any(windows, target_os = "linux"))]
++#[cfg(any(windows, target_os = "linux", target_os = "android"))]
+ pub const ENGINE_BUNDLE_NAME: &str = "OpenCode Browser Engine";
+-#[cfg(target_os = "linux")]
++#[cfg(any(target_os = "linux", target_os = "android"))]
+ pub const ENGINE_BIN_REL: &str = "opencode-browser-engine";
+ #[cfg(windows)]
+ pub const ENGINE_BIN_REL: &str = "opencode-browser-engine.exe";
+ /// Approximate archive size in decimal megabytes, shown before the first download (the index
+ /// gives the exact one once it's read): the 156.0.14.1 macOS zip is `128_330_085` bytes.
+-#[cfg(not(any(windows, target_os = "linux")))]
++#[cfg(not(any(windows, target_os = "linux", target_os = "android")))]
+ pub const ENGINE_DOWNLOAD_MB: u64 = 128;
+ /// Approximate decimal MB of the stripped 156.0.26.1 linux-x64 tar.zst.
+-#[cfg(target_os = "linux")]
++#[cfg(any(target_os = "linux", target_os = "android"))]
+ pub const ENGINE_DOWNLOAD_MB: u64 = 131;
+ /// Approximate archive size in decimal megabytes: `package-windows.ps1`'s x64 archive of
+ /// 156.0.26.1 is `141_657_795` bytes.
+@@ -447,7 +447,7 @@ pub(crate) fn is_complete(version_dir: &Path) -> bool {
+             }
+         }
+     }
+-    #[cfg(target_os = "linux")]
++    #[cfg(any(target_os = "linux", target_os = "android"))]
+     {
+         for name in ["opencode-browser-engine-helper", "libcef.so"] {
+             let file = bin.with_file_name(name);
+@@ -492,12 +492,12 @@ pub(crate) fn bin_in(version_dir: &Path) -> PathBuf {
+ #[cfg(feature = "engine")]
+ pub(crate) fn remove_old(root: &Path, keep: Version) {
+     let versions = installed_versions(root);
+-    #[cfg(target_os = "linux")]
++    #[cfg(any(target_os = "linux", target_os = "android"))]
+     let other = versions.iter().filter(|&&v| v != keep).max();
+-    #[cfg(not(target_os = "linux"))]
++    #[cfg(not(any(target_os = "linux", target_os = "android")))]
+     let newest_of = |revision: u32| versions.iter().filter(|v| v.revision == revision).max().copied();
+     for v in &versions {
+-        #[cfg(not(target_os = "linux"))]
++        #[cfg(not(any(target_os = "linux", target_os = "android")))]
+         if *v == keep || (v.revision != keep.revision && newest_of(v.revision) == Some(*v)) || *v > keep {
+             continue;
+         }
+@@ -505,7 +505,7 @@ pub(crate) fn remove_old(root: &Path, keep: Version) {
+         if is_reparse_or_symlink(&dir) {
+             continue;
+         }
+-        #[cfg(target_os = "linux")]
++        #[cfg(any(target_os = "linux", target_os = "android"))]
+         let _executables = {
+             if Some(v) == other || *v == keep { continue; }
+             let bin = bin_in(&dir);
+@@ -626,7 +626,7 @@ pub fn try_socket_path() -> Result<PathBuf, &'static str> {
+     }
+     let dirs = engine_dirs().ok_or(NO_DIRS)?;
+     let name = socket_name();
+-    #[cfg(target_os = "linux")]
++    #[cfg(any(target_os = "linux", target_os = "android"))]
+     {
+         use std::os::unix::fs::DirBuilderExt;
+         // The cache may already be shared with other callers. Create a dedicated socket
+@@ -636,7 +636,7 @@ pub fn try_socket_path() -> Result<PathBuf, &'static str> {
+         let dir = dir.canonicalize().map_err(|_| "Couldn't resolve the browser socket directory.")?;
+         custom_socket(&dir.join(name)).map_err(|_| "The browser IPC directory must be owned by you with mode 0700 and have secure parent directories.")
+     }
+-    #[cfg(not(target_os = "linux"))]
++    #[cfg(not(any(target_os = "linux", target_os = "android")))]
+     {
+         create_private_dir(dirs.cache()).ok();
+         fit_socket(dirs.cache().join(name))
+@@ -646,7 +646,7 @@ pub fn try_socket_path() -> Result<PathBuf, &'static str> {
+ /// The longest path a socket binds: `sun_path` holds 104 bytes on macOS and 108 on Windows, with
+ /// the NUL. Past it the engine can't listen and ends while starting. (Linux keeps its path: the
+ /// same limit applies there, but nothing has run this on Linux yet.)
+-#[cfg(all(feature = "engine", not(target_os = "linux")))]
++#[cfg(all(feature = "engine", not(any(target_os = "linux", target_os = "android"))))]
+ const SOCKET_PATH_MAX: usize = if cfg!(target_os = "macos") { 103 } else { 107 };
+ 
+ /// `path`, or when it is too long for a socket (a long home folder or `RUNE_DIRS_ROOT`: the
+@@ -654,7 +654,7 @@ const SOCKET_PATH_MAX: usize = if cfg!(target_os = "macos") { 103 } else { 107 }
+ /// this user can open under the system's short per-user temporary folder. A path that fits stays
+ /// where every app and engine before this looked; a long one never worked, so no running engine
+ /// is lost. The hash keeps two apps, or one app with two homes, apart.
+-#[cfg(all(feature = "engine", not(target_os = "linux")))]
++#[cfg(all(feature = "engine", not(any(target_os = "linux", target_os = "android"))))]
+ fn fit_socket(path: PathBuf) -> Result<PathBuf, &'static str> {
+     const ERR: &str = "Couldn't create the browser socket directory.";
+     if path.as_os_str().len() <= SOCKET_PATH_MAX {
+@@ -727,7 +727,7 @@ fn short_socket_dir() -> PathBuf {
+ /// directory, using a path that another user can't replace between this check and spawn.
+ #[cfg(feature = "engine")]
+ pub(crate) fn custom_socket(path: &Path) -> Result<PathBuf, &'static str> {
+-    #[cfg(target_os = "linux")]
++    #[cfg(any(target_os = "linux", target_os = "android"))]
+     {
+         use std::os::unix::fs::MetadataExt;
+         const ERR: &str = "Choose an existing private directory (mode 0700, no symlinks) for the browser socket.";
+@@ -753,7 +753,7 @@ pub(crate) fn custom_socket(path: &Path) -> Result<PathBuf, &'static str> {
+         path.file_name().ok_or(ERR)?;
+         Ok(path)
+     }
+-    #[cfg(not(target_os = "linux"))]
++    #[cfg(not(any(target_os = "linux", target_os = "android")))]
+     Ok(path.to_owned())
+ }
+ 
+@@ -780,7 +780,7 @@ pub(crate) fn exe_tag(exe: &Path) -> String {
+     digest[..4].iter().map(|b| format!("{b:02x}")).collect()
+ }
+ 
+-#[cfg(all(feature = "engine", not(target_os = "linux")))]
++#[cfg(all(feature = "engine", not(any(target_os = "linux", target_os = "android"))))]
+ fn create_private_dir(dir: &Path) -> std::io::Result<()> {
+     std::fs::create_dir_all(dir)?;
+     #[cfg(unix)]
+diff --git a/crates/browser-pane/src/sidecar.rs b/crates/browser-pane/src/sidecar.rs
+index 5c88c20..d19b477 100644
+--- a/crates/browser-pane/src/sidecar.rs
++++ b/crates/browser-pane/src/sidecar.rs
+@@ -22,6 +22,9 @@ impl BrowserHost {
+     /// Nothing is looked for until a page needs the engine (`EngineStatus::Unchecked`), unless
+     /// this build has no engine source, trust rule or binary override at all (`Fault::NotPublished`).
+     pub(crate) fn initial_status() -> EngineStatus {
++        #[cfg(target_os = "android")]
++        return EngineStatus::Unsupported;
++        #[cfg(not(target_os = "android"))]
+         if Self::engine_configured() {
+             EngineStatus::Unchecked
+         } else {
+@@ -55,6 +58,8 @@ impl BrowserHost {
+     /// one, or downloads it first (a download already running goes on at full speed instead).
+     /// Queued tabs open once it's ready (`poll`).
+     pub fn start_install(&mut self) {
++        #[cfg(target_os = "android")]
++        return; // No engine artifact ships for Android; the status stays `Unsupported`.
+         // One that stopped answering is ended: its pages open again in a new one.
+         let end_hung = self.shared.lock().unwrap_or_else(PoisonError::into_inner).step(EngineEvent::EndHung);
+         if let EngineEffect::EndHung { kill_pid, sock, outbox } = end_hung {
+@@ -151,6 +156,8 @@ impl BrowserHost {
+         }
+         match self.status() {
+             EngineStatus::Connecting | EngineStatus::Failed(_) => {}
++            // No engine ships for this platform: a page stays on its unsupported cover.
++            EngineStatus::Unsupported => {}
+             // A tab waits for the download running in the background: let it finish, at full speed.
+             EngineStatus::Downloading { .. } | EngineStatus::Verifying | EngineStatus::Paused(_) => self.prefetch.start(Mode::Urgent, &self.shared, self.message_waker()),
+             _ => self.connect(Start::ForPage),
+diff --git a/crates/opencode-kit/src/local_service.rs b/crates/opencode-kit/src/local_service.rs
+index 6e80269..b6c2a40 100644
+--- a/crates/opencode-kit/src/local_service.rs
++++ b/crates/opencode-kit/src/local_service.rs
+@@ -55,8 +55,15 @@ fn candidate_paths(var: impl Fn(&str) -> Option<OsString>) -> Vec<PathBuf> {
+     let set = |k: &str| var(k).filter(|v| !v.is_empty()).map(PathBuf::from);
+     let home = rune::dirs::home_from(&var);
+     let xdg = |k: &str, fallback: &[&str]| set(k).or_else(|| Some(fallback.iter().fold(home.clone()?, |p, part| p.join(part))));
+-    let local = var("OPENCODE_DESKTOP_SERVER_CHANNEL").is_some_and(|c| c == "local");
+-    let registration = if local { "service-local.json" } else { "service.json" };
++    // Termux's OpenCode registers under its own channel (`service-android-termux.json`); any
++    // channel name reads `service-<channel>.json`, `service.json` when unset.
++    let channel = var("OPENCODE_DESKTOP_SERVER_CHANNEL").and_then(|c| c.into_string().ok());
++    let registration = match channel.as_deref() {
++        Some("local") => "service-local.json".to_owned(),
++        Some(c) if !c.is_empty() => format!("service-{c}.json"),
++        _ => "service.json".to_owned(),
++    };
++    let registration = registration.as_str();
+     [
+         xdg("XDG_STATE_HOME", &[".local", "state"]).map(|d| d.join("opencode").join(registration)),
+         set("OPENCODE_CONFIG_DIR").map(|d| d.join("service.json")),
+diff --git a/crates/terminal/build.rs b/crates/terminal/build.rs
+index 50b1fc5..5a03d7f 100644
+--- a/crates/terminal/build.rs
++++ b/crates/terminal/build.rs
+@@ -55,6 +55,9 @@ fn main() {
+         "GHOSTTY_SOURCE_DIR",
+         "GHOSTTY_ZIG_SYSTEM_DIR",
+         "ZIG",
++        "ANDROID_NDK_HOME",
++        "ANDROID_HOME",
++        "ANDROID_SDK_ROOT",
+     ] {
+         println!("cargo:rerun-if-env-changed={var}");
+     }
+@@ -68,6 +71,10 @@ fn main() {
+         return;
+     }
+ 
++    if target.contains("android") {
++        require_android_ndk().unwrap_or_else(|e| fail(&e));
++    }
++
+     let cache_root = default_cache_root();
+     let archive_name = static_lib_filename(&target);
+     if let Some(src_dir) = std::env::var_os("GHOSTTY_SOURCE_DIR").filter(|s| !s.is_empty()) {
+@@ -517,6 +524,24 @@ fn copy_source_tree(from: &Path, to: &Path) -> Result<(), String> {
+     Ok(())
+ }
+ 
++/// Ghostty's `pkg/android-ndk` looks for the NDK through these variables; check them here so a missing
++/// NDK is one line, not a zig error trace after a source download.
++fn require_android_ndk() -> Result<(), String> {
++    for var in ["ANDROID_NDK_HOME", "ANDROID_HOME", "ANDROID_SDK_ROOT"] {
++        if let Some(raw) = std::env::var_os(var).filter(|s| !s.is_empty()) {
++            let dir = PathBuf::from(raw);
++            if !dir.is_dir() {
++                return Err(format!(
++                    "terminal build: {var} points at `{}`, which is not a directory",
++                    dir.display()
++                ));
++            }
++            return Ok(());
++        }
++    }
++    Err("terminal build: an Android target needs the NDK: set ANDROID_NDK_HOME to the NDK directory, or ANDROID_HOME / ANDROID_SDK_ROOT to the SDK that contains it".to_owned())
++}
++
+ fn zig_target(target: &str) -> Result<&'static str, String> {
+     match target {
+         "aarch64-apple-darwin" => Ok("aarch64-macos"),
+@@ -525,6 +550,11 @@ fn zig_target(target: &str) -> Result<&'static str, String> {
+         "x86_64-unknown-linux-musl" => Ok("x86_64-linux-musl"),
+         "aarch64-unknown-linux-gnu" => Ok("aarch64-linux-gnu"),
+         "aarch64-unknown-linux-musl" => Ok("aarch64-linux-musl"),
++        // Android abis; `pkg/android-ndk` supplies bionic's headers and the shared C++ runtime paths.
++        "aarch64-linux-android" => Ok("aarch64-linux-android"),
++        "x86_64-linux-android" => Ok("x86_64-linux-android"),
++        "armv7-linux-androideabi" => Ok("arm-linux-androideabi"),
++        "i686-linux-android" => Ok("i686-linux-android"),
+         "x86_64-pc-windows-msvc" => Ok("x86_64-windows-msvc"),
+         "aarch64-pc-windows-msvc" => Ok("aarch64-windows-msvc"),
+         // The browser build: the engine as wasm objects, linked into the page's module.

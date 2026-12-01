@@ -1,0 +1,76 @@
+# opencode-rune (GUI package)
+
+The OpenCode (Rune) desktop client, built natively for Termux/aarch64 (bionic) and run as an X11
+client of `termux-x11`. No proot, no glibc.
+
+## Runtime
+
+```sh
+tx11start            # or open the Termux:X11 app; display :0
+opencode-rune        # connects to Termux's `opencode serve --service`
+```
+
+The wrapper sets `DISPLAY=:0`, `WGPU_BACKEND=vulkan`, the lavapipe ICD
+(`mesa-vulkan-icd-swrast`), and reads `$XDG_STATE_HOME/opencode/service-android-termux.json` to pass
+`--server http://127.0.0.1:<port>` with `OPENCODE_DESKTOP_SERVER_CHANNEL=android-termux` (the GUI
+reads that file for the service password).
+
+## Sources and patches
+
+Pinned in `rune.env`:
+
+- `RUNE_REV` — `anomalyco/rune` commit (the framework).
+- `OPENCODE_RUNE_REV` — `anomalyco/opencode-rune` commit (the app).
+- `RUNE_APP_VERSION` — package version; `RUNE_VERSION_SUFFIX` is the Termux revision.
+
+`patches/rune-android-x11.patch`:
+
+- winit: on Android, ask for X11 instead of the NativeActivity backend (`android-x11` feature).
+- wgpu-hal: request the X11 WSI extensions on Android (`VK_KHR_xlib_surface`/`xcb`).
+- rune: `android-x11` feature routes `App::run`, window specs, clipboard, `open_url` and the
+  `run` export through the desktop path; the Android host stays compiled but unused.
+
+`patches/opencode-rune-android.patch`:
+
+- `crates/terminal/build.rs`: Android ABIs for Ghostty VT plus the `ANDROID_NDK_HOME` preflight.
+- `Cargo.toml`: Rune crates point at the sibling `../rune` clone and enable `android-x11`;
+  `arboard` is patched to `vendor/arboard`.
+- `crates/opencode-kit/src/local_service.rs`: `OPENCODE_DESKTOP_SERVER_CHANNEL=<name>` reads
+  `service-<name>.json` (Termux registers `service-android-termux.json`).
+- `crates/browser-pane` and `apps/desktop`: compile the engine protocol on Android with no
+  engine artifact (`EngineStatus::Unsupported`, no download/spawn).
+
+`vendor/arboard-rune/` is arboard 3.7 with its X11 platform enabled for Android and Wayland
+compiled out.
+
+## Build and package
+
+```sh
+make rune           # fetch pinned sources + patches, cargo build aarch64-linux-android
+make package-rune   # out/opencode-rune_<version>_aarch64.deb + zip + SHA256SUMS
+```
+
+`scripts/fetch-rune.sh` clones both sources into `work/` side by side (the app manifest points at
+`../rune/...`) and applies the patches. `scripts/build-rune.sh` needs `ANDROID_NDK_HOME` and Zig
+0.17.x; the Ghostty VT build script uses both.
+
+## CI
+
+`.github/workflows/build-rune.yml` runs on `workflow_dispatch` and weekly. It builds, packages,
+creates `rune-v<version>-android-r<rev>`, and dispatches `apt-repo.yml`. The apt repo now
+collects the newest deb of each package (`opencode2`, `opencode-rune`) independently, so a GUI
+release does not evict the TUI package.
+
+## Bumping sources
+
+1. Update `RUNE_REV` / `OPENCODE_RUNE_REV` in `rune.env`.
+2. Regenerate both patches against the new commits (`git apply --check` must pass on fresh
+   clones).
+3. Bump `RUNE_VERSION_SUFFIX` for a rebuild of the same sources.
+
+## Known gaps
+
+- Browser panes show unsupported (no CEF build for Android).
+- The terminal pane needs the local OpenCode server for persistent PTYs; the GUI itself runs
+  against the registered service.
+- Native menus are unsupported on Linux/Android; the app logs a warning and continues.

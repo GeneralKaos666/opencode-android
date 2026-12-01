@@ -23,10 +23,11 @@ WORK ?= $(CURDIR)/work
 OUT ?= $(CURDIR)/out
 SUFFIX ?= 1
 APT_REPO_DIR ?= $(CURDIR)/apt-repo
+RUNE_VERSION_SUFFIX ?= 1
 SIGN ?= 1
 KEEP ?= 4
 
-.PHONY: help test lint check-vendor vendors package apt-repo clean
+.PHONY: help test lint check-vendor vendors rune package-rune package apt-repo clean
 
 help:
 	@echo "Targets:"
@@ -34,6 +35,8 @@ help:
 	@echo "  lint          shellcheck scripts + actionlint workflows (if installed)"
 	@echo "  check-vendor  manifest checksums + ELF gates for present vendor natives"
 	@echo "  vendors       verify/stage vendor cache (VENDORS=..., FORCE=1 rebuilds)"
+	@echo "  rune          fetch + build the opencode-rune GUI (Termux X11)"
+	@echo "  package-rune  build the opencode-rune deb/zip from out/rune"
 	@echo "  package       build zip/deb/pacman from a prebuilt CLI (needs UPSTREAM_TAG)"
 	@echo "  apt-repo      build signed APT repo from OUT/*.deb (SIGN=0 skips gpg)"
 	@echo "  clean         remove work/, out/, upstream/, dist/ (generated dirs)"
@@ -59,6 +62,13 @@ apt-repo:
 	bash scripts/apt-repo.sh --repo "$(APT_REPO_DIR)" --keep "$(KEEP)" \
 		$(if $(filter 0,$(SIGN)),--no-sign) --key-file apt/opencode-android.gpg \
 		$(OUT)/*.deb
+
+rune:
+	WORKSPACE="$(WORKSPACE)" WORK="$(WORK)" OUT="$(OUT)" bash scripts/build-rune.sh
+
+package-rune:
+	WORKSPACE="$(WORKSPACE)" WORK="$(WORK)" OUT="$(OUT)" RUNE_VERSION_SUFFIX="$(RUNE_VERSION_SUFFIX)" \
+		bash scripts/package-rune.sh
 
 clean:
 	rm -rf work out upstream dist apt-repo

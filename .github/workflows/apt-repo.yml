@@ -88,24 +88,27 @@ jobs:
             echo "publishing single tag: $INPUT_TAG"
             gh release download "$INPUT_TAG" --repo "$REPO" --pattern '*.deb' --clobber
           else
-            # The branch is rebuilt with --keep 1, so only the newest release
-            # that ships a .deb matters; downloading all of them would pull
-            # >1 GB to throw it away.
-            echo "publishing the newest *-android release with a .deb"
+            # The branch is rebuilt with --keep 1 *per package* (scripts/apt-repo.sh
+            # prune), so each package needs its own newest release. opencode2 and the
+            # opencode-rune GUI are released independently; collect the newest deb of
+            # each instead of only the newest release.
+            echo "publishing the newest *-android release of each package"
             tags="$(gh release list --repo "$REPO" --limit 200 \
               --json tagName,publishedAt \
               --jq 'sort_by(.publishedAt) | reverse | .[].tagName')"
             found=0
-            for tag in $tags; do
-              case "$tag" in
-                *-android|*-android-r[0-9]*)
-                  if gh release download "$tag" --repo "$REPO" --pattern '*.deb' --clobber 2>/dev/null; then
-                    found=$((found + 1))
-                    break
-                  fi
-                  echo "no .deb assets on $tag, trying the previous release"
-                  ;;
-              esac
+            for pkg in opencode2 opencode-rune; do
+              for tag in $tags; do
+                case "$tag" in
+                  *-android|*-android-r[0-9]*) ;;
+                  *) continue ;;
+                esac
+                if gh release download "$tag" --repo "$REPO" --pattern "${pkg}_*.deb" --clobber 2>/dev/null; then
+                  echo "package $pkg from $tag"
+                  found=$((found + 1))
+                  break
+                fi
+              done
             done
             [ "$found" -gt 0 ] || { echo "no *-android releases carry a .deb" >&2; exit 1; }
           fi
