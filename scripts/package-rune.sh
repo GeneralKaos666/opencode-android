@@ -118,9 +118,13 @@ cp -f "$REPO_ROOT/LICENSE" "$PREFIX_DIR/share/doc/$PKG/copyright"
 cat > "$PREFIX_DIR/share/doc/$PKG/README" <<'REOF'
 opencode-rune is the OpenCode (Rune) desktop GUI built for Termux (aarch64, bionic).
 
-It is an X11 client: start a display first (`tx11start`, or the Termux:X11 app), then run
-`opencode-rune`. It connects to Termux's OpenCode service (`opencode serve --service`) through the
-registration in $XDG_STATE_HOME/opencode/service-android-termux.json.
+It is an add-on, not a standalone app: it ships no server. The package depends on `opencode2`, so
+apt installs the TUI with the GUI. Start `opencode serve --service` before launching. The wrapper
+connects to that service through the registration in
+$XDG_STATE_HOME/opencode/service-android-termux.json.
+
+It is an X11 client: start a display first (`termux-x11 :0 &`, or the Termux:X11 app), then run
+`opencode-rune`.
 
 Runtime: Vulkan through lavapipe (mesa-vulkan-icd-swrast). Browser panes report unsupported on
 Android (no CEF build); the terminal pane needs a local OpenCode server for persistent PTYs.
@@ -134,10 +138,11 @@ Maintainer: GeneralKaos666
 Section: x11
 Priority: optional
 Homepage: https://github.com/GeneralKaos666/opencode-android
-Depends: libc++, libx11, libxcb, libxkbcommon, libxcursor, libxrandr, libxi, libxinerama, vulkan-loader, mesa-vulkan-icd-swrast | mesa-vulkan-icd-freedreno, fontconfig
+Depends: opencode2, libc++, libx11, libxcb, libxkbcommon, libxcursor, libxrandr, libxi, libxinerama, vulkan-loader, mesa-vulkan-icd-swrast | mesa-vulkan-icd-freedreno, fontconfig
 Description: OpenCode (Rune) desktop GUI for Termux
  Native aarch64/bionic build of the OpenCode (Rune) desktop client, running as an
- X11 client of termux-x11 without proot or glibc.
+ X11 client of termux-x11 without proot or glibc. Depends on opencode2; start its
+ service with opencode serve --service before launching the GUI.
 CEOF
 
 cat > "$STAGE/DEBIAN/postinst" <<'PEOF'

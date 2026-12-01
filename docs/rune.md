@@ -3,11 +3,17 @@
 The OpenCode (Rune) desktop client, built natively for Termux/aarch64 (bionic) and run as an X11
 client of `termux-x11`. No proot, no glibc.
 
+It is an add-on, not a standalone app: it ships no server and attaches to the local service from
+`opencode2`. The package depends on `opencode2`, so apt installs it with the GUI. Start
+`opencode serve --service` before launching the GUI.
+
 ## Runtime
 
 ```sh
-tx11start            # or open the Termux:X11 app; display :0
-opencode-rune        # connects to Termux's `opencode serve --service`
+pkg install opencode-rune    # pulls in opencode2 from the same repo
+opencode serve --service     # the GUI attaches to this local service
+termux-x11 :0 &              # or open the Termux:X11 app; display :0
+opencode-rune
 ```
 
 The wrapper sets `DISPLAY=:0`, `WGPU_BACKEND=vulkan`, the lavapipe ICD
