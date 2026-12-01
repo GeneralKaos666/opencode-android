@@ -95,8 +95,8 @@ fi
 # Deterministic iteration over both sources.
 mapfile -t NAMES < <(
     {
-        printf '%s\n' "${!BLOB[@]}"
-        printf '%s\n' "${!MANIFEST_SHA[@]}"
+        if [ "${#BLOB[@]}" -gt 0 ]; then printf '%s\n' "${!BLOB[@]}"; fi
+        if [ "${#MANIFEST_SHA[@]}" -gt 0 ]; then printf '%s\n' "${!MANIFEST_SHA[@]}"; fi
     } | sort -u
 )
 
@@ -111,6 +111,12 @@ for name in "${NAMES[@]}"; do
         git -C "$REPO_ROOT" cat-file blob "${BLOB[$name]}" > "$src"
     fi
     if [ -z "$src" ]; then
+        if [ "$DRY_RUN" = 1 ]; then
+            # Pinned in the manifest but neither local nor in history: the
+            # release is the only copy, so nothing to upload from here.
+            echo "present $name"
+            continue
+        fi
         echo "missing bytes for $name (only a manifest entry)" >&2
         exit 1
     fi
