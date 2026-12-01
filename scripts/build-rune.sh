@@ -54,9 +54,17 @@ if [ -z "${PREFIX:-}" ] && [ -z "${CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER:-}"
         echo "NDK clang for $TARGET not found under $NDK_BIN" >&2
         exit 1
     fi
+    CXX_PATH="$(find "$NDK_BIN" -maxdepth 1 -name "${TARGET}*-clang++" -type f 2>/dev/null | sort -V | tail -n 1)"
+    if [ -z "$CXX_PATH" ]; then
+        echo "NDK clang++ for $TARGET not found under $NDK_BIN" >&2
+        exit 1
+    fi
     export "CC_${TARGET//-/_}=$CC_PATH"
+    export "CXX_${TARGET//-/_}=$CXX_PATH"
     export "AR_${TARGET//-/_}=$NDK_BIN/llvm-ar"
     export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$CC_PATH"
+    # Some build scripts (mlua-sys) look the compiler up by its bare prefixed name.
+    export PATH="$NDK_BIN:$PATH"
 fi
 
 echo "==> cargo build ($TARGET, $PROFILE)"
