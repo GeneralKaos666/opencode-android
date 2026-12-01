@@ -33,6 +33,22 @@ echo "==> payload"
 cp -f "$BIN" "$PREFIX_DIR/libexec/$PKG/opencode-desktop"
 chmod 755 "$PREFIX_DIR/libexec/$PKG/opencode-desktop"
 
+# Upstream ships the Linux icon set; the desktop entry resolves `Icon=opencode-rune` through the
+# hicolor theme, which is what Plasma, XFCE and GNOME read.
+ICON_SRC="${ICON_SRC:-$WORK/opencode-rune/apps/desktop/assets/icon/linux}"
+if [ -d "$ICON_SRC" ]; then
+    for png in "$ICON_SRC"/*.png; do
+        [ -f "$png" ] || continue
+        SIZE="$(basename "$png" .png)"
+        case "$SIZE" in ''|*[!0-9]*) continue ;; esac
+        mkdir -p "$PREFIX_DIR/share/icons/hicolor/${SIZE}x${SIZE}/apps"
+        cp -f "$png" "$PREFIX_DIR/share/icons/hicolor/${SIZE}x${SIZE}/apps/$PKG.png"
+        chmod 644 "$PREFIX_DIR/share/icons/hicolor/${SIZE}x${SIZE}/apps/$PKG.png"
+    done
+else
+    echo "warning: no icon set at $ICON_SRC; launchers will show a generic icon" >&2
+fi
+
 # Bionic allows 128 pthread TLS keys; the app registers 131 thread_locals. The preload turns keys
 # into virtual slots backed by one real key (scripts/tlskeys.c).
 SHIM_CC=""
@@ -93,6 +109,7 @@ Type=Application
 Name=OpenCode (Rune)
 Comment=OpenCode desktop client
 Exec=opencode-rune
+Icon=opencode-rune
 Terminal=false
 Categories=Development;
 DEOF
@@ -122,6 +139,21 @@ Description: OpenCode (Rune) desktop GUI for Termux
  Native aarch64/bionic build of the OpenCode (Rune) desktop client, running as an
  X11 client of termux-x11 without proot or glibc.
 CEOF
+
+cat > "$STAGE/DEBIAN/postinst" <<'PEOF'
+#!/data/data/com.termux/files/usr/bin/sh
+# Refresh the application and icon caches so the launcher entry and its icon appear without a
+# re-login. Both tools are optional; a missing one is not an install failure.
+PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
+if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database "$PREFIX/share/applications" >/dev/null 2>&1 || true
+fi
+if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+    gtk-update-icon-cache -f -t "$PREFIX/share/icons/hicolor" >/dev/null 2>&1 || true
+fi
+exit 0
+PEOF
+chmod 755 "$STAGE/DEBIAN/postinst"
 
 echo "==> deb"
 mkdir -p "$OUT"

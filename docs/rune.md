@@ -62,6 +62,13 @@ make package-rune   # out/opencode-rune_<version>_aarch64.deb + zip + SHA256SUMS
 `../rune/...`) and applies the patches. `scripts/build-rune.sh` needs `ANDROID_NDK_HOME` and Zig
 0.17.x; the Ghostty VT build script uses both.
 
+The deb ships a desktop entry in `share/applications/` plus the upstream Linux icon set
+(`apps/desktop/assets/icon/linux/*.png`) in `share/icons/hicolor/<n>x<n>/apps/`, and its `postinst`
+refreshes the desktop/icon caches. Menus (Kickoff, XFCE, GNOME) resolve `Icon=opencode-rune` from
+there. A Plasma *desktop* icon is a separate thing: the desktop view shows the contents of
+`~/Desktop`, so copy or link the entry there (`cp $PREFIX/share/applications/opencode-rune.desktop
+~/Desktop/ && chmod +x ~/Desktop/opencode-rune.desktop`) or use "Add to Desktop" from the menu.
+
 ## CI
 
 `.github/workflows/build-rune.yml` runs on `workflow_dispatch` and weekly. It builds, packages,
