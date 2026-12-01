@@ -38,6 +38,9 @@ cat > "$PREFIX_DIR/bin/$PKG" <<'WEOF'
 # opencode-rune - OpenCode (Rune) GUI on Termux, as an X11 client of termux-x11.
 set -eu
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
+# Termux's C++ runtime and the X11/Vulkan libraries the binary dlopens live here; the Android
+# loader does not search it without a path.
+export LD_LIBRARY_PATH="$PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 BIN="$PREFIX/libexec/opencode-rune/opencode-desktop"
 [ -x "$BIN" ] || { echo "opencode-rune: missing $BIN" >&2; exit 127; }
 

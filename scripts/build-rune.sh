@@ -65,6 +65,8 @@ if [ -z "${PREFIX:-}" ] && [ -z "${CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER:-}"
     export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$CC_PATH"
     # Some build scripts (mlua-sys) look the compiler up by its bare prefixed name.
     export PATH="$NDK_BIN:$PATH"
+    # Termux's libc++/X11/Vulkan live in $PREFIX/lib; NDK clang adds no rpath for them.
+    export RUSTFLAGS="${RUSTFLAGS:-} -C link-arg=-Wl,-rpath,/data/data/com.termux/files/usr/lib"
 fi
 
 echo "==> cargo build ($TARGET, $PROFILE)"
