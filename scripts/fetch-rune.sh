@@ -31,6 +31,12 @@ clone_at() {
 
 apply_patch() {
     local dir="$1" patch="$2"
+    if [ ! -d "$dir/.git" ]; then
+        # Extracted crate (crates.io tarball): plain patch, never the enclosing checkout.
+        (cd "$dir" && patch -p1 -s -N < "$patch")
+        echo "applied: $(basename "$patch")"
+        return
+    fi
     if git -C "$dir" apply --reverse --check "$patch" >/dev/null 2>&1; then
         echo "already applied: $(basename "$patch")"
         return
