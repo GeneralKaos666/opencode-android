@@ -1,21 +1,29 @@
 #!/usr/bin/env bash
-# Ensure the Android natives: use the vendor/ cache when present, otherwise
-# build from source with scripts/build-*-ci.sh, then stage results into out/.
+# Ensure the Android natives: use the local vendor/ copy when it matches
+# vendor/manifest.txt, otherwise fetch the verified asset from the `vendors`
+# GitHub release, otherwise build from source with scripts/build-*-ci.sh and
+# stage the result into out/.
+#
+# Vendored binaries are never committed: a source build is uploaded to the
+# release and only vendor/manifest.txt (checksums) is committed back.
 #
 # This is the vendor build separated from the main build: the release workflow
 # invokes it for cache misses (see build-daily.yml), and
 # .github/workflows/build-vendors.yml exposes it via manual workflow_dispatch
 # (pick vendors, force rebuilds). `make vendors` runs the local path.
 #
-# Usage: build-vendors.sh [--plan] [--force] [--commit]
+# Usage: build-vendors.sh [--plan] [--force] [--publish]
 #                         [--vendors SEL] [--out DIR] [--work DIR]
 #   --plan      print need_libopentui=/need_pty= lines (for CI) and exit;
-#               takes --vendors/--force into account, builds nothing
-#   --force     rebuild even when the vendor files exist (also: FORCE=1)
-#   --commit    git add/commit/push rebuilt vendor files (CI; default: off)
+#               takes --vendors/--force into account, fetches what is missing,
+#               builds nothing
+#   --force     rebuild even when the local vendor file is present (also: FORCE=1)
+#   --publish   upload rebuilt natives to the vendors release and commit the
+#               updated manifest (CI; default: off). --commit is an alias.
 #   --vendors   all (default), libopentui, pty, or comma combos (also: VENDORS=)
 # Env: REPO_ROOT, OUT, WORK, OPENTUI_VERSION (0.7.0), BUN_PTY_VERSION (0.4.11),
-#      NDK_DIR (/opt/android-ndk), ANDROID_API (29).
+#      NDK_DIR (/opt/android-ndk), ANDROID_API (29),
+#      VENDORS_RELEASE_TAG (vendors), GH_TOKEN (release upload/download).
 set -euo pipefail
 
 REPO_ROOT="${REPO_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
@@ -27,21 +35,23 @@ NDK_DIR="${NDK_DIR:-/opt/android-ndk}"
 ANDROID_API="${ANDROID_API:-29}"
 VENDORS="${VENDORS:-all}"
 FORCE="${FORCE:-0}"
+VENDORS_RELEASE_TAG="${VENDORS_RELEASE_TAG:-vendors}"
 export REPO_ROOT OUT WORK OPENTUI_VERSION BUN_PTY_VERSION
-export NDK_DIR ANDROID_API
+export NDK_DIR ANDROID_API VENDORS_RELEASE_TAG
 
 PLAN=0
-COMMIT=0
+PUBLISH=0
 
 usage() {
-    sed -n '2,18p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+    sed -n '2,28p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 while [ $# -gt 0 ]; do
     case "$1" in
         --plan) PLAN=1; shift ;;
         --force) FORCE=1; shift ;;
-        --commit) COMMIT=1; shift ;;
+        --publish) PUBLISH=1; shift ;;
+        --commit) PUBLISH=1; shift ;;
         --vendors) [ $# -ge 2 ] || { usage >&2; exit 2; }; VENDORS="$2"; shift 2 ;;
         --vendors=*) VENDORS="${1#--vendors=}"; shift ;;
         --out) [ $# -ge 2 ] || { usage >&2; exit 2; }; OUT="$2"; shift 2 ;;
@@ -80,12 +90,26 @@ fi
 LIB_FILE="vendor/libopentui-${OPENTUI_VERSION}-android-aarch64.so"
 RUSTPTY_SO="vendor/librust_pty-${BUN_PTY_VERSION}-android-aarch64.so"
 
-missing_lib() {
-    [ "$FORCE" = 1 ] || [ ! -f "$REPO_ROOT/$LIB_FILE" ]
+# A local native is valid only when vendor/manifest.txt pins its bytes.
+manifest_ok() {
+    local base
+    base="$(basename "$1")"
+    (cd "$REPO_ROOT/vendor" && grep -F "  $base" manifest.txt | sha256sum -c -) >/dev/null 2>&1
 }
 
-missing_pty() {
-    [ "$FORCE" = 1 ] || [ ! -f "$REPO_ROOT/$RUSTPTY_SO" ]
+# 0 fetched, 3 unavailable (caller builds), 4 mismatch (hard stop).
+fetch_native() {
+    bash "$REPO_ROOT/scripts/fetch-vendors.sh" "$(basename "$1")" --dir "$REPO_ROOT/vendor"
+}
+
+# Replace one file's manifest line, keeping the file sorted by name.
+upsert_manifest() {
+    local sha="$1" base="$2" tmp
+    tmp="$(mktemp)"
+    grep -vF "  $base" "$REPO_ROOT/vendor/manifest.txt" > "$tmp" || true
+    printf '%s  %s\n' "$sha" "$base" >> "$tmp"
+    sort -k2 "$tmp" > "$REPO_ROOT/vendor/manifest.txt"
+    rm -f "$tmp"
 }
 
 # --plan: report whether a source build would be needed (CI gates the heavy
@@ -93,8 +117,36 @@ missing_pty() {
 if [ "$PLAN" = 1 ]; then
     NEED_LIB=false
     NEED_PTY=false
-    if [ "$WANT_LIB" = 1 ] && missing_lib; then NEED_LIB=true; fi
-    if [ "$WANT_PTY" = 1 ] && missing_pty; then NEED_PTY=true; fi
+    if [ "$WANT_LIB" = 1 ]; then
+        if [ "$FORCE" = 1 ]; then
+            NEED_LIB=true
+        elif [ -f "$REPO_ROOT/$LIB_FILE" ] && manifest_ok "$REPO_ROOT/$LIB_FILE"; then
+            NEED_LIB=false
+        else
+            rc=0
+            fetch_native "$LIB_FILE" || rc=$?
+            case "$rc" in
+                0) NEED_LIB=false ;;
+                3) NEED_LIB=true ;;
+                *) echo "vendor manifest mismatch: $(basename "$LIB_FILE")" >&2; exit "$rc" ;;
+            esac
+        fi
+    fi
+    if [ "$WANT_PTY" = 1 ]; then
+        if [ "$FORCE" = 1 ]; then
+            NEED_PTY=true
+        elif [ -f "$REPO_ROOT/$RUSTPTY_SO" ] && manifest_ok "$REPO_ROOT/$RUSTPTY_SO"; then
+            NEED_PTY=false
+        else
+            rc=0
+            fetch_native "$RUSTPTY_SO" || rc=$?
+            case "$rc" in
+                0) NEED_PTY=false ;;
+                3) NEED_PTY=true ;;
+                *) echo "vendor manifest mismatch: $(basename "$RUSTPTY_SO")" >&2; exit "$rc" ;;
+            esac
+        fi
+    fi
     echo "need_libopentui=$NEED_LIB"
     echo "need_pty=$NEED_PTY"
     exit 0
@@ -130,61 +182,95 @@ BUILT_LIB=0
 BUILT_PTY=0
 
 ensure_lib() {
-    if ! missing_lib; then
-        (cd "$REPO_ROOT/vendor" && sha256sum -c "$(basename "$LIB_FILE").sha256")
-        cp -v "$REPO_ROOT/$LIB_FILE" "$OUT/libopentui.so"
-        echo "libopentui ${OPENTUI_VERSION}: vendored"
-        return 0
+    local base rc=0
+    base="$(basename "$LIB_FILE")"
+    if [ "$FORCE" != 1 ]; then
+        if [ -f "$REPO_ROOT/$LIB_FILE" ] && manifest_ok "$REPO_ROOT/$LIB_FILE"; then
+            cp -v "$REPO_ROOT/$LIB_FILE" "$OUT/libopentui.so"
+            echo "libopentui ${OPENTUI_VERSION}: vendored"
+            return 0
+        fi
+        fetch_native "$LIB_FILE" || rc=$?
+        case "$rc" in
+            0)
+                cp -v "$REPO_ROOT/$LIB_FILE" "$OUT/libopentui.so"
+                echo "libopentui ${OPENTUI_VERSION}: fetched from the vendors release"
+                return 0
+                ;;
+            3) : ;;
+            *)
+                echo "vendor manifest mismatch: $base" >&2
+                exit "$rc"
+                ;;
+        esac
     fi
     require_lib_toolchain
-    echo "libopentui ${OPENTUI_VERSION}: no vendored file, building from source"
+    echo "libopentui ${OPENTUI_VERSION}: not vendored, building from source"
     bash "$REPO_ROOT/scripts/build-libopentui-ci.sh"
     bash "$REPO_ROOT/scripts/check-elf.sh" --no-glibc --no-musl --no-errno-location --arch aarch64 "$OUT/libopentui.so"
     cp -v "$OUT/libopentui.so" "$REPO_ROOT/$LIB_FILE"
-    (cd "$REPO_ROOT/vendor" && sha256sum "$(basename "$LIB_FILE")" > "$(basename "$LIB_FILE").sha256")
+    sha="$(sha256sum "$REPO_ROOT/$LIB_FILE" | awk '{print $1}')"
+    printf '%s  %s\n' "$sha" "$base" > "$OUT/$base.sha256"
+    upsert_manifest "$sha" "$base"
     BUILT_LIB=1
 }
 
 ensure_pty() {
-    if ! missing_pty; then
-        (cd "$REPO_ROOT/vendor" && sha256sum -c "$(basename "$RUSTPTY_SO").sha256")
-        cp -v "$REPO_ROOT/$RUSTPTY_SO" "$OUT/librust_pty_arm64.so"
-        echo "rust_pty ${BUN_PTY_VERSION}: vendored"
-        return 0
+    local base rc=0
+    base="$(basename "$RUSTPTY_SO")"
+    if [ "$FORCE" != 1 ]; then
+        if [ -f "$REPO_ROOT/$RUSTPTY_SO" ] && manifest_ok "$REPO_ROOT/$RUSTPTY_SO"; then
+            cp -v "$REPO_ROOT/$RUSTPTY_SO" "$OUT/librust_pty_arm64.so"
+            echo "rust_pty ${BUN_PTY_VERSION}: vendored"
+            return 0
+        fi
+        fetch_native "$RUSTPTY_SO" || rc=$?
+        case "$rc" in
+            0)
+                cp -v "$REPO_ROOT/$RUSTPTY_SO" "$OUT/librust_pty_arm64.so"
+                echo "rust_pty ${BUN_PTY_VERSION}: fetched from the vendors release"
+                return 0
+                ;;
+            3) : ;;
+            *)
+                echo "vendor manifest mismatch: $base" >&2
+                exit "$rc"
+                ;;
+        esac
     fi
     require_pty_toolchain
-    echo "rust_pty ${BUN_PTY_VERSION}: no vendored file, building from source"
+    echo "rust_pty ${BUN_PTY_VERSION}: not vendored, building from source"
     bash "$REPO_ROOT/scripts/build-rust-pty-android-ci.sh"
     bash "$REPO_ROOT/scripts/check-elf.sh" --no-glibc --no-musl --no-errno-location --arch aarch64 "$OUT/librust_pty_arm64.so"
     cp -v "$OUT/librust_pty_arm64.so" "$REPO_ROOT/$RUSTPTY_SO"
-    (cd "$REPO_ROOT/vendor" && sha256sum "$(basename "$RUSTPTY_SO")" > "$(basename "$RUSTPTY_SO").sha256")
+    sha="$(sha256sum "$REPO_ROOT/$RUSTPTY_SO" | awk '{print $1}')"
+    printf '%s  %s\n' "$sha" "$base" > "$OUT/$base.sha256"
+    upsert_manifest "$sha" "$base"
     BUILT_PTY=1
 }
 
 if [ "$WANT_LIB" = 1 ]; then ensure_lib; fi
 if [ "$WANT_PTY" = 1 ]; then ensure_pty; fi
 
-if [ "$COMMIT" = 1 ] && { [ "$BUILT_LIB" = 1 ] || [ "$BUILT_PTY" = 1 ]; }; then
+if [ "$PUBLISH" = 1 ] && { [ "$BUILT_LIB" = 1 ] || [ "$BUILT_PTY" = 1 ]; }; then
     git -C "$REPO_ROOT" config user.name "opencode-android-bot"
     git -C "$REPO_ROOT" config user.email "opencode-android-bot@users.noreply.github.com"
-    COMMITTED=0
+    PUBLISHED=0
     if [ "$BUILT_LIB" = 1 ]; then
-        git -C "$REPO_ROOT" add "$LIB_FILE" "$LIB_FILE.sha256"
-        if git -C "$REPO_ROOT" commit -m "vendor libopentui ${OPENTUI_VERSION} android-aarch64 (CI-built)"; then
-            COMMITTED=1
-        else
-            echo "nothing to commit for libopentui ${OPENTUI_VERSION}"
-        fi
+        gh release upload "$VENDORS_RELEASE_TAG" \
+            "$REPO_ROOT/$LIB_FILE" "$OUT/$(basename "$LIB_FILE").sha256" --clobber
+        PUBLISHED=1
+        git -C "$REPO_ROOT" add vendor/manifest.txt
+        git -C "$REPO_ROOT" commit -m "vendor libopentui ${OPENTUI_VERSION} android-aarch64 (CI-built)"
     fi
     if [ "$BUILT_PTY" = 1 ]; then
-        git -C "$REPO_ROOT" add "$RUSTPTY_SO" "$RUSTPTY_SO.sha256"
-        if git -C "$REPO_ROOT" commit -m "vendor rust_pty ${BUN_PTY_VERSION} android-aarch64 (CI-built)"; then
-            COMMITTED=1
-        else
-            echo "nothing to commit for rust_pty ${BUN_PTY_VERSION}"
-        fi
+        gh release upload "$VENDORS_RELEASE_TAG" \
+            "$REPO_ROOT/$RUSTPTY_SO" "$OUT/$(basename "$RUSTPTY_SO").sha256" --clobber
+        PUBLISHED=1
+        git -C "$REPO_ROOT" add vendor/manifest.txt
+        git -C "$REPO_ROOT" commit -m "vendor rust_pty ${BUN_PTY_VERSION} android-aarch64 (CI-built)"
     fi
-    if [ "$COMMITTED" = 1 ]; then
+    if [ "$PUBLISHED" = 1 ]; then
         git -C "$REPO_ROOT" push
     fi
 fi

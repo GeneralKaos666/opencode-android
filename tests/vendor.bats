@@ -1,12 +1,12 @@
-# Golden + ELF-gate tests for the vendored Android natives in vendor/.
-# The golden checksum pins what CI committed; check-elf.sh is the same gate
-# build-daily.yml runs inline during builds.
+# Manifest + ELF-gate tests for the vendored Android natives.
+# vendor/manifest.txt pins the SHA-256 of every native (current and archived);
+# check-elf.sh is the same gate build-daily.yml runs inline during builds.
 
 load helpers
 
-GOLDEN="$REPO_ROOT/tests/golden/vendor.sha256"
+MANIFEST="$REPO_ROOT/vendor/manifest.txt"
 
-# The three shipped natives (globs deliberately exclude *.sha256 sidecars).
+# The shipped natives (globs deliberately exclude *.sha256 sidecars).
 VENDORED=(
     "$REPO_ROOT"/vendor/libopentui-*android-aarch64.so
     "$REPO_ROOT"/vendor/librust_pty-*android-aarch64.so
@@ -21,39 +21,29 @@ require_elf_tools() {
     skip "readelf missing — Termux: pkg install binutils; CI: apt install binutils"
 }
 
-@test "vendored natives match the golden checksum" {
-    [ -f "$GOLDEN" ]
-    run bash -c "cd '$REPO_ROOT/vendor' && sha256sum -c '$GOLDEN'"
-    if [ "$status" -ne 0 ]; then
-        echo "$output"
-        echo "If the vendor bump is intentional, refresh the golden:"
-        echo "    bash tests/run.sh --update-golden"
-        return 1
-    fi
-}
-
-@test "golden file lists every vendored native (nothing added or dropped)" {
-    local actual expected
-    actual="$(cd "$REPO_ROOT/vendor" && ls | grep -vE '\.sha256$|^README\.md$' | sort)"
-    expected="$(awk 'NF >= 2 {print $2}' "$GOLDEN" | sort)"
-    [ -n "$expected" ] || { echo "golden file is empty"; return 1; }
-    if [ "$actual" != "$expected" ]; then
-        echo "vendor/ and tests/golden/vendor.sha256 disagree:"
-        echo "--- vendor/ ---"
-        echo "$actual"
-        echo "--- golden ---"
-        echo "$expected"
-        return 1
-    fi
-}
-
-@test "vendor .sha256 sidecars are self-consistent (what CI re-checks per build)" {
-    run bash -c "cd '$REPO_ROOT/vendor' && sha256sum -c ./*.sha256"
+@test "manifest entries are well-formed sha256sum lines" {
+    [ -f "$MANIFEST" ]
+    run awk 'NF != 2 || length($1) != 64 { print; bad=1 } END { exit bad }' "$MANIFEST"
     assert_success
-    assert_contains "$output" ": OK"
+}
+
+@test "every vendored native matches its manifest entry" {
+    local f base missing=0
+    while IFS= read -r f; do
+        base="$(basename "$f")"
+        grep -qF "  $base" "$MANIFEST" || { echo "no manifest entry: $base"; missing=1; continue; }
+        (cd "$REPO_ROOT/vendor" && grep -F "  $base" manifest.txt | sha256sum -c -) || missing=1
+    done < <(find "$REPO_ROOT/vendor" -name '*-android-aarch64*' ! -name '*.sha256' -print)
+    [ "$missing" -eq 0 ]
+}
+
+@test "vendor/ carries no checksum sidecars" {
+    run bash -c "ls '$REPO_ROOT'/vendor/*.sha256 2>/dev/null"
+    assert_failure
 }
 
 @test "vendored natives are bionic aarch64 ELFs — no glibc, no musl, no errno shim" {
+    [ ${#VENDORED[@]} -gt 0 ] || skip "no natives present"
     require_elf_tools
     run bash "$REPO_ROOT/scripts/check-elf.sh" \
         --no-glibc --no-musl --no-errno-location --arch aarch64 "${VENDORED[@]}"
@@ -62,6 +52,7 @@ require_elf_tools() {
 }
 
 @test "check-elf rejects a wrong architecture" {
+    [ ${#VENDORED[@]} -gt 0 ] || skip "no natives present"
     require_elf_tools
     run bash "$REPO_ROOT/scripts/check-elf.sh" --arch armv7 "${VENDORED[0]}"
     assert_failure
