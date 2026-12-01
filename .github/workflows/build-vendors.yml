@@ -1,10 +1,11 @@
 name: build-vendors
 
 # Standalone vendor build: (re)build the Android natives
-# (libopentui, librust_pty), verify them, and commit the result back to
-# vendor/. Manual dispatch only — pick which natives to build and whether to
-# rebuild them even when cached. The opencode-pty daemon is embedded from
-# upstream's published musl platform package and is not built here.
+# (libopentui, librust_pty), verify them, and publish them to the `vendors`
+# GitHub release (only vendor/manifest.txt is committed). Manual dispatch
+# only — pick which natives to build and whether to rebuild them even when
+# cached. The opencode-pty daemon is embedded from upstream's published musl
+# platform package and is not built here.
 #
 # The release workflow (build-daily.yml) invokes scripts/build-vendors.sh
 # itself for cache misses; this workflow is the manual counterpart for new
@@ -132,13 +133,14 @@ jobs:
           rustc --version
           cargo --version
 
-      - name: Build vendors (commit back to vendor/)
-        # New files are committed straight back to vendor/ (same job, no
-        # loop: this workflow has no push trigger). Force rebuilds land as
-        # new commits too. Built outputs are ELF-gated inside the script.
+      - name: Build vendors (publish natives to the vendors release)
+        # Successful builds are uploaded to the `vendors` release and only
+        # vendor/manifest.txt is committed back. Force rebuilds land as new
+        # assets (--clobber). Built outputs are ELF-gated inside the script.
         env:
           REPO_ROOT: ${{ github.workspace }}
-        run: bash scripts/build-vendors.sh --commit
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/build-vendors.sh --publish
 
       - name: Upload staged natives
         uses: actions/upload-artifact@v7

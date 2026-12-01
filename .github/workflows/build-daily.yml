@@ -163,6 +163,7 @@ jobs:
         env:
           OPENTUI_VERSION: ${{ needs.resolve.outputs.opentui_version }}
           BUN_PTY_VERSION: ${{ needs.resolve.outputs.bun_pty_version }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p out
           bash scripts/build-vendors.sh --plan >> "$GITHUB_OUTPUT"
@@ -251,14 +252,15 @@ jobs:
           export PATH="$HOME/.bun/bin:$PATH"
           python3 scripts/patch-opentui-ffi-pointer.py upstream
 
-      - name: Ensure vendors (stage cached, build missing, commit back)
+      - name: Ensure vendors (stage cached, build missing, publish new)
         # Always runs: verifies + stages the vendored natives into out/, builds
-        # whatever is missing from source, ELF-gates it, and commits new files
-        # straight back to vendor/ (same job, no loop: this workflow has no
-        # push trigger). Every later run reuses the committed files.
+        # whatever is missing from source, ELF-gates it, uploads it to the
+        # `vendors` release, and commits only vendor/manifest.txt (same job, no
+        # loop: this workflow has no push trigger).
         env:
           REPO_ROOT: ${{ github.workspace }}
-        run: bash scripts/build-vendors.sh --commit
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/build-vendors.sh --publish
 
       - name: Clean Rust build dirs (early, before embed install)
         # cargo target/ dirs are GBs; the all-platform bun install below needs
@@ -350,6 +352,11 @@ jobs:
             exit 1
           fi
           LEGACY_DAEMON="vendor/opencode-pty-${PTY_VERSION}-android-aarch64"
+          # Old daemons live in the vendors release now: fetch when archived, and
+          # fall back to upstream musl on exit 3 (asset unavailable / offline).
+          rc=0
+          bash scripts/fetch-vendors.sh "opencode-pty-${PTY_VERSION}-android-aarch64" || rc=$?
+          [ "$rc" -eq 0 ] || [ "$rc" -eq 3 ] || exit "$rc"
           if [ -f "$LEGACY_DAEMON" ]; then
             cp -v "$LEGACY_DAEMON" "$PTY_PKG/bin/opencode-pty"
             chmod 755 "$PTY_PKG/bin/opencode-pty"
