@@ -120,10 +120,11 @@ Steps:
 6. Re-enable the workflows and dispatch `apt-repo` for the latest release to
    recreate `gh-pages` in the new single-commit shape.
 
-Expected outcome: unique blob bytes fall from 1782.5 MB to roughly 15–20 MB and
-a fresh clone drops to tens of megabytes. GitHub's reported size can lag until
-unreachable objects are garbage-collected; the repository has zero forks, so no
-other refs keep them alive.
+Expected outcome: the repository history drops from 1782.5 MB of unique blob
+bytes to about 80 MB, all of it the single current `.deb` in the `gh-pages`
+tree; everything else (source, docs, manifest) is under 1 MB. GitHub's
+reported size can lag until unreachable objects are garbage-collected; the
+repository has zero forks, so no other refs keep them alive.
 
 ## Verification
 
@@ -137,7 +138,8 @@ other refs keep them alive.
   contains only active pool files, and `InRelease` verifies with
   `apt/opencode-android.gpg`.
 - On device: `apt update` then `apt install opencode2` resolves.
-- Size check: unique blob total under 25 MB; `git clone --depth 1` under ~30 MB.
+- Size check: history outside the `gh-pages` pool under 2 MB; the pool holds
+  exactly one `.deb` (~80 MB); a fresh clone is under ~100 MB.
 
 ## Rollback
 

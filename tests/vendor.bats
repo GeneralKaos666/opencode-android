@@ -4,6 +4,10 @@
 
 load helpers
 
+# No native is committed, so the ELF arrays must collapse to empty instead of
+# holding unmatched glob strings on a fresh clone.
+shopt -s nullglob
+
 MANIFEST="$REPO_ROOT/vendor/manifest.txt"
 
 # The shipped natives (globs deliberately exclude *.sha256 sidecars).

@@ -21,7 +21,7 @@
 # An unavailable asset (exit 3) is the signal to build from source instead.
 set -euo pipefail
 
-REPO_ROOT="$(cd "${BASH_SOURCE[0]%/*}/.." && pwd)"
+REPO_ROOT="${REPO_ROOT:-$(cd "${BASH_SOURCE[0]%/*}/.." && pwd)}"
 DIR="$REPO_ROOT/vendor"
 MANIFEST="$REPO_ROOT/vendor/manifest.txt"
 BASE_URL="${VENDORS_BASE_URL:-}"
@@ -97,18 +97,26 @@ repo_slug() {
 # Prefer gh when a token is available and no explicit base URL was given;
 # otherwise use plain curl so offline/CI-less hosts get a clean exit 3.
 if [ -z "$BASE_URL" ] && [ -n "${GH_TOKEN:-}" ] && SLUG="$(repo_slug)"; then
+    GH_TMP="$(mktemp -d)"
     if ! gh release download "$TAG" --repo "$SLUG" --pattern "$BASE" \
-        --dir "$DIR" --clobber >/dev/null 2>&1; then
-        rm -f "$DIR/$BASE" "$PART"
+        --dir "$GH_TMP" --clobber >/dev/null 2>&1; then
+        rm -rf "$GH_TMP" "$PART"
         die 3 "asset unavailable on release $TAG: $BASE"
     fi
-    mv -f "$DIR/$BASE" "$PART" 2>/dev/null || true
+    mv -f "$GH_TMP/$BASE" "$PART" 2>/dev/null || {
+        rm -rf "$GH_TMP" "$PART"
+        die 3 "download of $BASE produced no file"
+    }
+    rm -rf "$GH_TMP"
 else
     if [ -z "$BASE_URL" ]; then
         SLUG="$(repo_slug)" || die 3 "cannot resolve the GitHub repository (set VENDORS_BASE_URL or GH_TOKEN)"
         BASE_URL="https://github.com/$SLUG/releases/download/$TAG"
     fi
-    if ! curl -fsSL "$BASE_URL/$BASE" -o "$PART"; then
+    # Bounded timeouts: a stalled peer must surface as exit 3, not a hang.
+    if ! curl -fsSL --connect-timeout 10 --max-time 300 \
+        --retry 2 --retry-delay 2 \
+        "$BASE_URL/$BASE" -o "$PART"; then
         rm -f "$PART"
         die 3 "asset unavailable at $BASE_URL/$BASE"
     fi

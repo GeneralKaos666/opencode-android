@@ -100,6 +100,17 @@ mapfile -t NAMES < <(
     } | sort -u
 )
 
+# Published sidecar hash for an existing asset (empty when unavailable).
+published_sha() {
+    local name="$1" side="$TMP/sides"
+    mkdir -p "$side"
+    rm -f "$side/$name.sha256"
+    if gh release download "$TAG" --repo "$REPO" --pattern "$name.sha256" \
+        --dir "$side" --clobber >/dev/null 2>&1; then
+        awk 'NR == 1 { print $1 }' "$side/$name.sha256"
+    fi
+}
+
 UPLOADED=0
 WOULD_UPLOAD=0
 for name in "${NAMES[@]}"; do
@@ -110,19 +121,20 @@ for name in "${NAMES[@]}"; do
         src="$TMP/$name"
         git -C "$REPO_ROOT" cat-file blob "${BLOB[$name]}" > "$src"
     fi
+    prev="${MANIFEST_SHA[$name]:-}"
+
     if [ -z "$src" ]; then
-        if [ "$DRY_RUN" = 1 ]; then
+        if [ "$DRY_RUN" = 1 ] || have_asset "$name"; then
             # Pinned in the manifest but neither local nor in history: the
-            # release is the only copy, so nothing to upload from here.
+            # release is the only copy, so there is nothing to upload.
             echo "present $name"
             continue
         fi
-        echo "missing bytes for $name (only a manifest entry)" >&2
+        echo "missing bytes for $name (no local copy, history, or release asset)" >&2
         exit 1
     fi
+
     sha="$(sha256sum "$src" | awk '{print $1}')"
-    prev="${MANIFEST_SHA[$name]:-}"
-    MANIFEST_SHA[$name]="$sha"
 
     if [ "$DRY_RUN" = 1 ]; then
         if [ "$prev" = "$sha" ]; then
@@ -135,11 +147,19 @@ for name in "${NAMES[@]}"; do
     fi
 
     if have_asset "$name"; then
+        pub="$(published_sha "$name")"
+        if [ -n "$pub" ] && [ "$pub" != "$sha" ]; then
+            echo "release asset $name holds different bytes ($pub != $sha); refusing to rewrite the manifest" >&2
+            exit 1
+        fi
+        MANIFEST_SHA[$name]="${pub:-$sha}"
         echo "present $name"
         continue
     fi
+
     printf '%s  %s\n' "$sha" "$name" > "$TMP/$name.sha256"
     gh release upload "$TAG" "$src" "$TMP/$name.sha256" --repo "$REPO" --clobber
+    MANIFEST_SHA[$name]="$sha"
     echo "uploaded $name"
     UPLOADED=$((UPLOADED + 1))
 done
@@ -149,9 +169,11 @@ if [ "$DRY_RUN" = 1 ]; then
     exit 0
 fi
 
+TMP_MANIFEST="$TMP/manifest.txt"
 {
     for name in "${!MANIFEST_SHA[@]}"; do
         printf '%s  %s\n' "${MANIFEST_SHA[$name]}" "$name"
     done
-} | sort -k2 > "$MANIFEST"
+} | sort -k2 > "$TMP_MANIFEST"
+mv "$TMP_MANIFEST" "$MANIFEST"
 echo "manifest: ${#MANIFEST_SHA[@]} natives (uploaded $UPLOADED)"

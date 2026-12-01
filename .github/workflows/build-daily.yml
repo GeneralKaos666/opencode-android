@@ -332,6 +332,8 @@ jobs:
           bash scripts/check-elf.sh --no-errno-location "$MUSL_PKG/libopentui.so"
 
       - name: Swap CI natives into embed slots
+        env:
+          GH_TOKEN: ${{ github.token }}
         # Inline lib: the bionic cdylib overwrites bun-pty's glibc
         # librust_pty_arm64.so, which Bun's compile-time require picks for arm64
         # (no source change needed).
@@ -353,10 +355,11 @@ jobs:
           fi
           LEGACY_DAEMON="vendor/opencode-pty-${PTY_VERSION}-android-aarch64"
           # Old daemons live in the vendors release now: fetch when archived, and
-          # fall back to upstream musl on exit 3 (asset unavailable / offline).
+          # fall back to upstream musl on exit 3 (unavailable) or 5 (version
+          # never archived, the normal case for new upstream versions).
           rc=0
           bash scripts/fetch-vendors.sh "opencode-pty-${PTY_VERSION}-android-aarch64" || rc=$?
-          [ "$rc" -eq 0 ] || [ "$rc" -eq 3 ] || exit "$rc"
+          [ "$rc" -eq 0 ] || [ "$rc" -eq 3 ] || [ "$rc" -eq 5 ] || exit "$rc"
           if [ -f "$LEGACY_DAEMON" ]; then
             cp -v "$LEGACY_DAEMON" "$PTY_PKG/bin/opencode-pty"
             chmod 755 "$PTY_PKG/bin/opencode-pty"

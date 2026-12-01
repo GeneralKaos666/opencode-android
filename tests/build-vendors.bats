@@ -1,47 +1,69 @@
 # Tests for scripts/build-vendors.sh: plan output, cache-hit staging,
 # vendor selection, usage errors, and the missing-toolchain failure mode.
-# No toolchain needed: only the vendor/ cache and the script itself.
+# Each test runs against a scratch REPO_ROOT with dummy natives, so the suite
+# never downloads a real native and works on a fresh clone.
 
 load helpers
 
+SCRIPTS="$REPO_ROOT/scripts"
+
 setup() {
-    SCRATCH="$BATS_FILE_TMPDIR/scratch"
+    SCRATCH="$BATS_FILE_TMPDIR/scratch-$BATS_TEST_NUMBER"
     rm -rf "$SCRATCH"
-    mkdir -p "$SCRATCH"
+    ROOT="$SCRATCH/repo"
+    mkdir -p "$ROOT/vendor" "$SCRATCH/empty"
+    printf 'fake-lib\n' > "$ROOT/vendor/libopentui-0.5.16-android-aarch64.so"
+    printf 'fake-pty\n' > "$ROOT/vendor/librust_pty-0.4.9-android-aarch64.so"
+    (cd "$ROOT/vendor" && sha256sum ./*.so | sed 's#  \./#  #' > manifest.txt)
+    export ROOT SCRATCH
 }
 
-# Versions matching the files committed under vendor/.
-vendored_env() {
-    export OPENTUI_VERSION=0.5.16 BUN_PTY_VERSION=0.4.9
+# Offline by construction: VENDORS_BASE_URL points at an empty directory, so a
+# fetch miss is exit 3 (unavailable), never a network call.
+run_vendors() {
+    run env REPO_ROOT="$ROOT" OUT="$SCRATCH/out" WORK="$SCRATCH/work" \
+        VENDORS_BASE_URL="file://$SCRATCH/empty" \
+        OPENTUI_VERSION=0.5.16 BUN_PTY_VERSION=0.4.9 \
+        bash "$SCRIPTS/build-vendors.sh" "$@"
 }
 
 @test "--plan reports no builds needed when the cache is warm" {
-    vendored_env
-    run bash "$REPO_ROOT/scripts/build-vendors.sh" --plan
+    run_vendors --plan
     assert_success
     assert_contains "$output" "need_libopentui=false"
     assert_contains "$output" "need_pty=false"
 }
 
 @test "--plan with --force reports every selected vendor as needed" {
-    vendored_env
-    run bash "$REPO_ROOT/scripts/build-vendors.sh" --plan --force
+    run_vendors --plan --force
     assert_success
     assert_contains "$output" "need_libopentui=true"
     assert_contains "$output" "need_pty=true"
 }
 
 @test "--plan honours --vendors selection" {
-    vendored_env
-    run bash "$REPO_ROOT/scripts/build-vendors.sh" --plan --vendors pty
+    run_vendors --plan --vendors pty
     assert_success
     assert_contains "$output" "need_libopentui=false"
 }
 
+@test "--plan treats a version missing from the manifest as needing a build" {
+    run env REPO_ROOT="$ROOT" OUT="$SCRATCH/out" WORK="$SCRATCH/work" \
+        VENDORS_BASE_URL="file://$SCRATCH/empty" \
+        OPENTUI_VERSION=9.9.9 BUN_PTY_VERSION=0.4.9 \
+        bash "$SCRIPTS/build-vendors.sh" --plan
+    assert_success
+    assert_contains "$output" "need_libopentui=true"
+}
+
+@test "--plan fails when a local native does not match the manifest" {
+    printf 'tampered\n' > "$ROOT/vendor/libopentui-0.5.16-android-aarch64.so"
+    run_vendors --plan
+    assert_status 4
+}
+
 @test "cache-hit run stages both natives into out/ and touches nothing else" {
-    vendored_env
-    run env OUT="$SCRATCH/out" WORK="$SCRATCH/work" \
-        bash "$REPO_ROOT/scripts/build-vendors.sh"
+    run_vendors
     assert_success
     assert_contains "$output" "libopentui=vendored"
     assert_contains "$output" "pty=vendored"
@@ -52,9 +74,7 @@ vendored_env() {
 }
 
 @test "--vendors libopentui stages only the renderer" {
-    vendored_env
-    run env OUT="$SCRATCH/out" WORK="$SCRATCH/work" \
-        bash "$REPO_ROOT/scripts/build-vendors.sh" --vendors libopentui
+    run_vendors --vendors libopentui
     assert_success
     assert_contains "$output" "libopentui=vendored"
     assert_contains "$output" "pty=skipped"
@@ -64,22 +84,23 @@ vendored_env() {
 }
 
 @test "unknown vendor names fail with usage" {
-    run bash "$REPO_ROOT/scripts/build-vendors.sh" --vendors bogus
+    run bash "$SCRIPTS/build-vendors.sh" --vendors bogus
     assert_failure
     assert_contains "$output" "unknown vendor"
 }
 
 @test "unknown options fail with usage" {
-    run bash "$REPO_ROOT/scripts/build-vendors.sh" --frobnicate
+    run bash "$SCRIPTS/build-vendors.sh" --frobnicate
     assert_failure
     assert_contains "$output" "unknown option"
 }
 
 @test "--help prints usage and exits 0" {
-    run bash "$REPO_ROOT/scripts/build-vendors.sh" --help
+    run bash "$SCRIPTS/build-vendors.sh" --help
     assert_success
     assert_contains "$output" "--vendors"
     assert_contains "$output" "--force"
+    assert_contains "$output" "--publish"
 }
 
 @test "--force without a toolchain fails before doing anything" {
@@ -88,9 +109,11 @@ vendored_env() {
     local bindir="$SCRATCH/nobin"
     mkdir -p "$bindir"
     ln -sf "$(command -v mkdir)" "$bindir/mkdir"
-    vendored_env
-    run env PATH="$bindir" "$BASH" "$REPO_ROOT/scripts/build-vendors.sh" \
-        --force --vendors libopentui --out "$SCRATCH/out" --work "$SCRATCH/work"
+    run env PATH="$bindir" REPO_ROOT="$ROOT" \
+        OUT="$SCRATCH/out" WORK="$SCRATCH/work" \
+        OPENTUI_VERSION=0.5.16 BUN_PTY_VERSION=0.4.9 \
+        "$BASH" "$SCRIPTS/build-vendors.sh" \
+        --force --vendors libopentui
     assert_failure
     assert_contains "$output" "zig missing"
 }
