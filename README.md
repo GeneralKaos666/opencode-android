@@ -309,6 +309,9 @@ Rune releases use tags like `rune-v<ver>-android-r<rev>`:
 | `opencode-rune-<ver>-<rev>-aarch64.zip` | Direct download (wrapper plus `opencode-desktop`) |
 | `opencode-rune-<ver>-<rev>-SHA256SUMS` | Checksums for the deb and zip |
 
+Rune releases are created with `--latest=false`, so the newest `opencode2`
+release stays GitHub's Latest release.
+
 ## How it works
 
 - CLI: `bun build --compile` with Bun's official `android` base binary,

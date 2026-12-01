@@ -416,6 +416,7 @@ jobs:
         with:
           tag_name: ${{ needs.resolve.outputs.release_tag }}
           name: ${{ needs.resolve.outputs.release_name }}
+          make_latest: true
           body: |
             Pure Android/aarch64 build of upstream OpenCode `${{ needs.resolve.outputs.upstream_tag }}`, package revision `${{ needs.resolve.outputs.version_suffix }}`.
             Installs as `opencode2`; the installer links `opencode` → `opencode2` (v2 becomes default).

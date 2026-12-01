@@ -158,6 +158,7 @@ jobs:
             out/opencode-rune-*-aarch64.zip \
             out/opencode-rune-*-SHA256SUMS \
             --title "OpenCode (Rune) $TAG" \
+            --latest=false \
             --notes "OpenCode (Rune) GUI for Termux (aarch64, bionic). Requires Termux:X11 (display :0) and the Termux OpenCode service. Sources: opencode-rune \`${UPSTREAM_TAG}\` (\`${UPSTREAM_REV}\`), rune \`${RUNE_REV_SHA}\`, plus \`patches/*\`."
 
       - name: Dispatch apt-repo
