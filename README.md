@@ -324,6 +324,13 @@ To reproduce it by hand you need Zig 0.17, Android NDK r28b, Rust with the
 natives published on the `vendors` release make repeat builds skip the
 toolchain entirely (see `vendor/README.md`).
 
+## Repository size
+
+Compiled natives live on the `vendors` GitHub release and the APT pool is a
+single orphan commit on `gh-pages`, so neither grows the repository. History
+was rewritten on 2026-12-01: clones made before that date must be re-cloned
+(`git fetch` cannot reconcile the rewritten commits).
+
 ## Troubleshooting
 
 **`uname -m` doesn't print `aarch64`.** There is no 32-bit build. This only
