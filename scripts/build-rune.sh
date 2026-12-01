@@ -36,6 +36,29 @@ fi
 bash "$REPO_ROOT/scripts/fetch-rune.sh"
 
 APP="$WORK/opencode-rune"
+
+# The app pins its toolchain (rust-toolchain.toml); install the target for that channel, not for
+# whichever toolchain happens to be the rustup default.
+if command -v rustup >/dev/null 2>&1; then
+    CHANNEL="$(sed -n 's/^channel = "\(.*\)"/\1/p' "$APP/rust-toolchain.toml" 2>/dev/null || true)"
+    if [ -n "$CHANNEL" ]; then
+        rustup target add --toolchain "$CHANNEL" "$TARGET"
+    fi
+fi
+
+# Off Termux (CI), point the C toolchain at the NDK; Termux builds use its own clang.
+if [ -z "${PREFIX:-}" ] && [ -z "${CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER:-}" ]; then
+    NDK_BIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+    CC_PATH="$(find "$NDK_BIN" -maxdepth 1 -name "${TARGET}*-clang" -type f 2>/dev/null | sort -V | tail -n 1)"
+    if [ -z "$CC_PATH" ]; then
+        echo "NDK clang for $TARGET not found under $NDK_BIN" >&2
+        exit 1
+    fi
+    export "CC_${TARGET//-/_}=$CC_PATH"
+    export "AR_${TARGET//-/_}=$NDK_BIN/llvm-ar"
+    export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$CC_PATH"
+fi
+
 echo "==> cargo build ($TARGET, $PROFILE)"
 (
     cd "$APP"
