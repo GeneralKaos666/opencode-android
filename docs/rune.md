@@ -39,8 +39,12 @@ Pinned in `rune.env`:
   `service-<name>.json` (Termux registers `service-android-termux.json`).
 - `crates/browser-pane` and `apps/desktop`: compile the engine protocol on Android with no
   engine artifact (`EngineStatus::Unsupported`, no download/spawn).
-- `rust-toolchain.toml`: pinned to 1.100.1. Rust 1.99 uses pthread-key TLS on Android and this app
-  exceeds bionic's 128-key limit (`fatal runtime error: out of TLS keys`); 1.100 uses native TLS.
+- `rust-toolchain.toml`: left at 1.100.1 for Cargo features; it does not change TLS.
+- `scripts/tlskeys.c`: preloaded by the wrapper. Bionic allows 128 pthread keys, while rustup's
+  `aarch64-linux-android` std uses pthread-key TLS and this app registers 131
+  (`fatal runtime error: out of TLS keys`). The preload maps keys to virtual slots backed by one
+  real key, and runs their destructors at thread exit. Termux's own rustc is patched for native
+  TLS, which is why a device build does not need it.
 
 `patches/arboard-android-x11.patch` applies to the pinned `arboard` crate (`ARBOARD_VERSION`,
 SHA-256 in `rune.env`): its X11 platform is enabled for Android and Wayland compiled out.

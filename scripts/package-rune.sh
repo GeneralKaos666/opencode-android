@@ -33,6 +33,18 @@ echo "==> payload"
 cp -f "$BIN" "$PREFIX_DIR/libexec/$PKG/opencode-desktop"
 chmod 755 "$PREFIX_DIR/libexec/$PKG/opencode-desktop"
 
+# Bionic allows 128 pthread TLS keys; the app registers 131 thread_locals. The preload turns keys
+# into virtual slots backed by one real key (scripts/tlskeys.c).
+SHIM_CC=""
+if [ -n "${ANDROID_NDK_HOME:-}" ] && [ -d "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin" ]; then
+    NDK_BIN="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+    SHIM_CC="$(find "$NDK_BIN" -maxdepth 1 -name 'aarch64-linux-android*-clang' -type f 2>/dev/null | sort -V | tail -n 1 || true)"
+fi
+[ -n "$SHIM_CC" ] || SHIM_CC="${CC:-cc}"
+"$SHIM_CC" -shared -fPIC -O2 -Wl,-soname,libtlskeys.so \
+    -o "$PREFIX_DIR/libexec/$PKG/libtlskeys.so" "$REPO_ROOT/scripts/tlskeys.c" -ldl
+chmod 755 "$PREFIX_DIR/libexec/$PKG/libtlskeys.so"
+
 cat > "$PREFIX_DIR/bin/$PKG" <<'WEOF'
 #!/data/data/com.termux/files/usr/bin/sh
 # opencode-rune - OpenCode (Rune) GUI on Termux, as an X11 client of termux-x11.
@@ -41,6 +53,8 @@ PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 # Termux's C++ runtime and the X11/Vulkan libraries the binary dlopens live here; the Android
 # loader does not search it without a path.
 export LD_LIBRARY_PATH="$PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+# More pthread TLS keys than Bionic allows (128); see docs/rune.md.
+export LD_PRELOAD="$PREFIX/libexec/opencode-rune/libtlskeys.so${LD_PRELOAD:+:$LD_PRELOAD}"
 BIN="$PREFIX/libexec/opencode-rune/opencode-desktop"
 [ -x "$BIN" ] || { echo "opencode-rune: missing $BIN" >&2; exit 127; }
 
