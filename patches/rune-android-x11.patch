@@ -1,5 +1,5 @@
 diff --git a/crates/rune/Cargo.toml b/crates/rune/Cargo.toml
-index 0c718593..4bb6852f 100644
+index 0c71859..4bb6852 100644
 --- a/crates/rune/Cargo.toml
 +++ b/crates/rune/Cargo.toml
 @@ -7,6 +7,9 @@ description = "GPU-rendered Rust UI framework (wgpu, winit) with keyed element t
@@ -27,7 +27,7 @@ index 0c718593..4bb6852f 100644
  
  [target.'cfg(target_arch = "wasm32")'.dependencies]
 diff --git a/crates/rune/src/app/run.rs b/crates/rune/src/app/run.rs
-index 0805633c..4895a6fd 100644
+index 0805633..4895a6f 100644
 --- a/crates/rune/src/app/run.rs
 +++ b/crates/rune/src/app/run.rs
 @@ -49,11 +49,11 @@ impl<S: 'static> App<S> {
@@ -66,7 +66,7 @@ index 0805633c..4895a6fd 100644
          // Windows' word dictionaries start loading now, on their own thread (`rune_text::segmenter`).
          #[cfg(all(target_os = "windows", not(feature = "segmenter-dictionaries")))]
 diff --git a/crates/rune/src/clipboard.rs b/crates/rune/src/clipboard.rs
-index 20d0e01f..1ec243fe 100644
+index f684c9b..5bc8414 100644
 --- a/crates/rune/src/clipboard.rs
 +++ b/crates/rune/src/clipboard.rs
 @@ -21,7 +21,7 @@ use crate::machine::Seq;
@@ -115,7 +115,7 @@ index 20d0e01f..1ec243fe 100644
              stamp: None,
              copy_image_id: None,
 diff --git a/crates/rune/src/clipboard/content.rs b/crates/rune/src/clipboard/content.rs
-index 3ce89e62..c446114a 100644
+index 3ce89e6..c446114 100644
 --- a/crates/rune/src/clipboard/content.rs
 +++ b/crates/rune/src/clipboard/content.rs
 @@ -190,7 +190,7 @@ impl ClipboardImage {
@@ -128,7 +128,7 @@ index 3ce89e62..c446114a 100644
          crate::image::png_rgba8(&self.png).ok()
      }
 diff --git a/crates/rune/src/clipboard/native.rs b/crates/rune/src/clipboard/native.rs
-index ff93289f..89049a31 100644
+index ff93289..89049a3 100644
 --- a/crates/rune/src/clipboard/native.rs
 +++ b/crates/rune/src/clipboard/native.rs
 @@ -58,7 +58,7 @@ impl Worker {
@@ -235,10 +235,10 @@ index ff93289f..89049a31 100644
      // Linux and iOS have no portable generation counter; compare the current text.
      #[allow(unreachable_code)]
 diff --git a/crates/rune/src/lib.rs b/crates/rune/src/lib.rs
-index 16491885..83ca5671 100644
+index 359f608..0458e81 100644
 --- a/crates/rune/src/lib.rs
 +++ b/crates/rune/src/lib.rs
-@@ -301,7 +301,7 @@ pub use overlay::sizing::ContentSizing;
+@@ -304,7 +304,7 @@ pub use overlay::sizing::ContentSizing;
  pub use pixels::Pixels;
  pub use platform::accent::SystemAccent;
  pub use platform::accent::system_accent;
@@ -247,7 +247,7 @@ index 16491885..83ca5671 100644
  #[doc(hidden)]
  pub use platform::android as __android;
  pub use platform::app_icon::AppIcon;
-@@ -575,7 +575,7 @@ pub use winit::raw_window_handle;
+@@ -583,7 +583,7 @@ pub use winit::raw_window_handle;
  #[macro_export]
  macro_rules! android_main {
      ($entry:path) => {
@@ -257,20 +257,26 @@ index 16491885..83ca5671 100644
              #[unsafe(no_mangle)]
              pub unsafe extern "system" fn JNI_OnLoad(
 diff --git a/crates/rune/src/open_url.rs b/crates/rune/src/open_url.rs
-index a41debe7..511f5be7 100644
+index 92473a1..d8e40bd 100644
 --- a/crates/rune/src/open_url.rs
 +++ b/crates/rune/src/open_url.rs
-@@ -332,7 +332,7 @@ fn open(url: &str) -> Result<(), OpenUrlError> {
+@@ -252,7 +252,7 @@ impl crate::runtime::HostState {
+ 
+     /// Opens `link` on Unix desktop with an optional Wayland `XDG_ACTIVATION_TOKEN`, or records
+     /// it off a live window.
+-    #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
++    #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios")), any(not(target_os = "android"), feature = "android-x11")))]
+     pub(crate) fn open_link_with_token(&mut self, link: &Link, token: Option<&str>) -> Result<(), OpenUrlError> {
+         if !self.open_urls_natively {
+             self.push_url_request(link.url.clone());
+@@ -350,17 +350,17 @@ fn open(url: &str) -> Result<(), OpenUrlError> {
      if result as usize > 32 { Ok(()) } else { Err(OpenUrlError::Failed(format!("ShellExecute returned {}", result as usize))) }
  }
  
 -#[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
 +#[cfg(all(unix, not(any(target_os = "macos", target_os = "ios")), any(not(target_os = "android"), feature = "android-x11")))]
  fn open(url: &str) -> Result<(), OpenUrlError> {
-     debug_assert!(!url.starts_with('-'));
-     // xdg-open's argument loop rejects `--` as an unknown option; `check` guarantees a scheme prefix.
-@@ -344,12 +344,12 @@ fn open(url: &str) -> Result<(), OpenUrlError> {
-     Ok(())
+     wayland::open_xdg(url, None)
  }
  
 -#[cfg(target_os = "android")]
@@ -284,11 +290,24 @@ index a41debe7..511f5be7 100644
  fn open(_: &str) -> Result<(), OpenUrlError> { Err(OpenUrlError::Failed("this platform can't open links".into())) }
  
  #[cfg(test)]
+diff --git a/crates/rune/src/open_url/wayland.rs b/crates/rune/src/open_url/wayland.rs
+index 688075f..fc9c709 100644
+--- a/crates/rune/src/open_url/wayland.rs
++++ b/crates/rune/src/open_url/wayland.rs
+@@ -194,7 +194,7 @@ pub(crate) fn build_xdg_open_command(
+ 
+ /// Spawns `xdg-open` non-blockingly and reaps the child in a detached thread so it never blocks
+ /// the UI thread or lingers as a zombie.
+-#[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
++#[cfg(all(unix, not(any(target_os = "macos", target_os = "ios")), any(not(target_os = "android"), feature = "android-x11")))]
+ pub(crate) fn open_xdg(url: &str, activation_token: Option<&str>) -> Result<(), super::OpenUrlError> {
+     let mut child = build_xdg_open_command(url, activation_token)
+         .spawn()
 diff --git a/crates/rune/src/platform.rs b/crates/rune/src/platform.rs
-index 85589efe..62e6ade3 100644
+index 55d061a..1d55249 100644
 --- a/crates/rune/src/platform.rs
 +++ b/crates/rune/src/platform.rs
-@@ -9,7 +9,7 @@ pub(crate) mod desktop_settings;
+@@ -10,7 +10,7 @@ pub(crate) mod desktop_settings;
  pub(crate) mod display_link;
  #[cfg(any(test, target_os = "macos"))]
  pub(crate) mod display_link_machine;
@@ -298,7 +317,7 @@ index 85589efe..62e6ade3 100644
  #[cfg(all(test, not(target_os = "android")))]
  pub(crate) mod android;
 diff --git a/crates/rune/src/window/event_loop.rs b/crates/rune/src/window/event_loop.rs
-index fa2571fc..1ce7f91a 100644
+index a64aa69..3ac9f50 100644
 --- a/crates/rune/src/window/event_loop.rs
 +++ b/crates/rune/src/window/event_loop.rs
 @@ -20,12 +20,12 @@ pub fn run<S: 'static>(app: App<S>, args: Args) -> Result<(), String> {
@@ -317,7 +336,7 @@ index fa2571fc..1ce7f91a 100644
  }
  
 diff --git a/crates/rune/src/window/mod.rs b/crates/rune/src/window/mod.rs
-index e24def77..50614704 100644
+index 360cad1..a361098 100644
 --- a/crates/rune/src/window/mod.rs
 +++ b/crates/rune/src/window/mod.rs
 @@ -107,7 +107,7 @@ pub(crate) use keyboard_dispatch::should_redraw_after_polled_keys;
@@ -330,19 +349,19 @@ index e24def77..50614704 100644
  #[cfg(test)]
  pub(crate) use event_loop::finish_run;
 diff --git a/crates/rune/src/window/spec/erased.rs b/crates/rune/src/window/spec/erased.rs
-index 7a86ae56..aac57eee 100644
+index dff04d2..08a53df 100644
 --- a/crates/rune/src/window/spec/erased.rs
 +++ b/crates/rune/src/window/spec/erased.rs
-@@ -19,7 +19,7 @@ pub fn open_window<S: 'static>(spec: WindowSpec<S>) -> crate::WindowHandle {
-     if !crate::is_headless() {
-         let opened = AnyWindowSpec(Box::new(Erased { spec, handle: Some(handle.clone()), secondary: false }));
-         OPENED.with(|o| o.borrow_mut().push(opened));
--        #[cfg(target_os = "android")]
-+        #[cfg(all(target_os = "android", not(feature = "android-x11")))]
-         crate::platform::android::notify_opened();
-     }
+@@ -20,7 +20,7 @@ pub fn open_window<S: 'static>(spec: WindowSpec<S>) -> crate::WindowHandle {
+     let handle = crate::WindowHandle::new(&spec.key);
+     let opened = AnyWindowSpec(Box::new(Erased { spec, handle: Some(handle.clone()), secondary: false }));
+     OPENED.with(|o| o.borrow_mut().push(opened));
+-    #[cfg(target_os = "android")]
++    #[cfg(all(target_os = "android", not(feature = "android-x11")))]
+     crate::platform::android::notify_opened();
      handle
-@@ -59,7 +59,7 @@ impl AnyWindowSpec {
+ }
+@@ -77,7 +77,7 @@ impl AnyWindowSpec {
          self.0.start(inherited, cx)
      }
  
@@ -351,7 +370,7 @@ index 7a86ae56..aac57eee 100644
      pub(crate) fn into_android_page(self) -> crate::platform::android::stack::PageEntry {
          self.0.into_android_page()
      }
-@@ -77,7 +77,7 @@ trait ErasedWindow {
+@@ -104,7 +104,7 @@ trait ErasedWindow {
      fn desktop(self: Box<Self>, args: &crate::tooling::Args, selected: bool, scale: f32) -> Box<dyn crate::desktop::Member>;
      #[cfg(not(target_arch = "wasm32"))]
      fn start(self: Box<Self>, inherited: crate::tooling::Args, cx: crate::window::Start<'_>) -> Option<Box<dyn crate::window::AnyHost>>;
@@ -360,7 +379,7 @@ index 7a86ae56..aac57eee 100644
      fn into_android_page(self: Box<Self>) -> crate::platform::android::stack::PageEntry;
  }
  
-@@ -114,7 +114,7 @@ impl<S: 'static> ErasedWindow for Erased<S> {
+@@ -158,7 +158,7 @@ impl<S: 'static> ErasedWindow for Erased<S> {
          let inherited = secondary_args(self.secondary, &self.spec.key, inherited);
          crate::window::start(self.spec, self.handle, !self.secondary, inherited, cx)
      }
@@ -370,7 +389,7 @@ index 7a86ae56..aac57eee 100644
          let Erased { spec, handle, secondary } = *self;
          crate::platform::android::stack::PageEntry::from_spec(spec, handle, secondary)
 diff --git a/vendor/wgpu-hal/src/vulkan/instance.rs b/vendor/wgpu-hal/src/vulkan/instance.rs
-index cec41736..bfcd7bd5 100644
+index cec4173..bfcd7bd 100644
 --- a/vendor/wgpu-hal/src/vulkan/instance.rs
 +++ b/vendor/wgpu-hal/src/vulkan/instance.rs
 @@ -245,11 +245,9 @@ impl super::Instance {
@@ -389,7 +408,7 @@ index cec41736..bfcd7bd5 100644
              extensions.push(khr::xlib_surface::NAME);
              // VK_KHR_xcb_surface
 diff --git a/vendor/winit/Cargo.toml b/vendor/winit/Cargo.toml
-index 4bfded8a..9a085b0a 100644
+index 4bfded8..9a085b0 100644
 --- a/vendor/winit/Cargo.toml
 +++ b/vendor/winit/Cargo.toml
 @@ -68,8 +68,8 @@ rustdoc-args = [
@@ -474,7 +493,7 @@ index 4bfded8a..9a085b0a 100644
  [target.'cfg(target_os = "android")'.dependencies.ndk]
  version = "0.9.0"
 diff --git a/vendor/winit/build.rs b/vendor/winit/build.rs
-index 6a4528b3..c2ff9775 100644
+index 6a4528b..c2ff977 100644
 --- a/vendor/winit/build.rs
 +++ b/vendor/winit/build.rs
 @@ -7,7 +7,9 @@ fn main() {
@@ -498,7 +517,7 @@ index 6a4528b3..c2ff9775 100644
      }
  
 diff --git a/vendor/winit/src/platform_impl/linux/mod.rs b/vendor/winit/src/platform_impl/linux/mod.rs
-index 0369552a..91aa7158 100644
+index 0369552..91aa715 100644
 --- a/vendor/winit/src/platform_impl/linux/mod.rs
 +++ b/vendor/winit/src/platform_impl/linux/mod.rs
 @@ -1055,6 +1055,12 @@ fn is_main_thread() -> bool {
