@@ -121,6 +121,42 @@ index 35c7dc2..e299da9 100644
      // SAFETY: private helper called only from `on_fatal_signal` (`SA_SIGINFO`) with the kernel's
      // `siginfo_t` pointer, checked non-null above.
      unsafe {
+diff --git a/crates/browser-pane/src/cookies/sources.rs b/crates/browser-pane/src/cookies/sources.rs
+index 3c3f9cb..41aa19b 100644
+--- a/crates/browser-pane/src/cookies/sources.rs
++++ b/crates/browser-pane/src/cookies/sources.rs
+@@ -15,6 +15,7 @@ use std::fs;
+ use std::path::{Path, PathBuf};
+ use std::time::UNIX_EPOCH;
+ 
++#[cfg(windows)]
+ use base64::Engine as _;
+ use serde::Deserialize;
+ 
+@@ -65,6 +66,7 @@ fn user_home() -> PathBuf {
+         .unwrap_or_default()
+ }
+ 
++#[cfg(windows)]
+ fn chromium_def(id: &'static str, name: &'static str, root: PathBuf) -> Definition {
+     Definition {
+         id,
+@@ -498,6 +500,7 @@ fn modified_ms(db: &Path) -> u128 {
+ struct LocalState {
+     #[serde(default)]
+     profile: Option<LocalStateProfile>,
++    #[cfg(windows)]
+     #[serde(default)]
+     os_crypt: Option<LocalStateOsCrypt>,
+ }
+@@ -514,6 +517,7 @@ struct LocalStateProfileInfo {
+     name: Option<String>,
+ }
+ 
++#[cfg(windows)]
+ #[derive(Deserialize)]
+ struct LocalStateOsCrypt {
+     #[serde(default)]
 diff --git a/crates/browser-pane/src/installer.rs b/crates/browser-pane/src/installer.rs
 index f6fa505..caa59d2 100644
 --- a/crates/browser-pane/src/installer.rs
@@ -251,8 +287,20 @@ index f6fa505..caa59d2 100644
  fn create_private_dir(dir: &Path) -> std::io::Result<()> {
      std::fs::create_dir_all(dir)?;
      #[cfg(unix)]
+diff --git a/crates/browser-pane/src/machine.rs b/crates/browser-pane/src/machine.rs
+index adfc0b9..ccaeecf 100644
+--- a/crates/browser-pane/src/machine.rs
++++ b/crates/browser-pane/src/machine.rs
+@@ -109,6 +109,7 @@ pub(crate) enum EngineEvent {
+     #[cfg(feature = "engine")]
+     BeginConnect,
+     #[cfg(feature = "engine")]
++    #[cfg_attr(target_os = "android", allow(dead_code))]
+     EndHung,
+     #[cfg(feature = "engine")]
+     Unprepare,
 diff --git a/crates/browser-pane/src/sidecar.rs b/crates/browser-pane/src/sidecar.rs
-index 5c88c20..d19b477 100644
+index 5c88c20..c5a4e4c 100644
 --- a/crates/browser-pane/src/sidecar.rs
 +++ b/crates/browser-pane/src/sidecar.rs
 @@ -22,6 +22,9 @@ impl BrowserHost {
@@ -265,16 +313,50 @@ index 5c88c20..d19b477 100644
          if Self::engine_configured() {
              EngineStatus::Unchecked
          } else {
-@@ -55,6 +58,8 @@ impl BrowserHost {
+@@ -55,24 +58,27 @@ impl BrowserHost {
      /// one, or downloads it first (a download already running goes on at full speed instead).
      /// Queued tabs open once it's ready (`poll`).
      pub fn start_install(&mut self) {
-+        #[cfg(target_os = "android")]
-+        return; // No engine artifact ships for Android; the status stays `Unsupported`.
-         // One that stopped answering is ended: its pages open again in a new one.
-         let end_hung = self.shared.lock().unwrap_or_else(PoisonError::into_inner).step(EngineEvent::EndHung);
-         if let EngineEffect::EndHung { kill_pid, sock, outbox } = end_hung {
-@@ -151,6 +156,8 @@ impl BrowserHost {
+-        // One that stopped answering is ended: its pages open again in a new one.
+-        let end_hung = self.shared.lock().unwrap_or_else(PoisonError::into_inner).step(EngineEvent::EndHung);
+-        if let EngineEffect::EndHung { kill_pid, sock, outbox } = end_hung {
+-            if let Some(pid) = kill_pid {
+-                crate::transport::kill_pid(pid);
+-            }
+-            if let Some(tx) = outbox {
+-                tx.send(crate::protocol::HostMsg::Shutdown).ok();
++        #[cfg(not(target_os = "android"))]
++        {
++            // One that stopped answering is ended: its pages open again in a new one.
++            let end_hung = self.shared.lock().unwrap_or_else(PoisonError::into_inner).step(EngineEvent::EndHung);
++            if let EngineEffect::EndHung { kill_pid, sock, outbox } = end_hung {
++                if let Some(pid) = kill_pid {
++                    crate::transport::kill_pid(pid);
++                }
++                if let Some(tx) = outbox {
++                    tx.send(crate::protocol::HostMsg::Shutdown).ok();
++                }
++                if let Some(sock) = sock.or_else(|| self.engine_socket().ok()) {
++                    std::fs::remove_file(sock).ok();
++                }
+             }
+-            if let Some(sock) = sock.or_else(|| self.engine_socket().ok()) {
+-                std::fs::remove_file(sock).ok();
++            if self.is_connected() || self.status() == EngineStatus::Connecting {
++                return;
+             }
++            self.requeue_tabs();
++            self.connect(Start::ForPage);
+         }
+-        if self.is_connected() || self.status() == EngineStatus::Connecting {
+-            return;
+-        }
+-        self.requeue_tabs();
+-        self.connect(Start::ForPage);
+     }
+ 
+     /// A page is likely within `hold` (the pointer on a launcher for one, an agent's turn): the
+@@ -151,6 +157,8 @@ impl BrowserHost {
          }
          match self.status() {
              EngineStatus::Connecting | EngineStatus::Failed(_) => {}

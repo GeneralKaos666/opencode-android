@@ -27,6 +27,32 @@ index bf7e43b..8ef6398 100644
  [target.'cfg(target_arch = "wasm32")'.dependencies]
  image = { workspace = true, features = ["png"], optional = true }
  png = { workspace = true, optional = true }
+diff --git a/crates/rune/src/a11y/mod.rs b/crates/rune/src/a11y/mod.rs
+index e573948..f43c6cc 100644
+--- a/crates/rune/src/a11y/mod.rs
++++ b/crates/rune/src/a11y/mod.rs
+@@ -4,7 +4,7 @@
+ //! queue what they heard and wake the host, whose thread then activates the runtime's tree
+ //! (`a11y/tree.rs`), runs the actions and sends tree updates. Until a client asks, the runtime
+ //! builds nothing.
+-#![cfg_attr(not(all(feature = "accessibility", any(target_os = "windows", target_os = "macos", target_os = "linux", target_os = "android", target_os = "ios"))), allow(dead_code))]
++#![cfg_attr(any(not(all(feature = "accessibility", any(target_os = "windows", target_os = "macos", target_os = "linux", target_os = "android", target_os = "ios"))), all(target_os = "android", feature = "android-x11")), allow(dead_code, unused_imports))]
+ 
+ use std::sync::{Arc, Mutex};
+ 
+diff --git a/crates/rune/src/app/requests.rs b/crates/rune/src/app/requests.rs
+index 88c02fe..457e79a 100644
+--- a/crates/rune/src/app/requests.rs
++++ b/crates/rune/src/app/requests.rs
+@@ -479,7 +479,7 @@ impl<S: 'static> Shared<S> {
+ 
+     /// Drain a native window's updates, running `after` (menu callbacks) after each update.
+     #[cfg(not(target_arch = "wasm32"))]
+-    #[cfg_attr(not(any(test, target_os = "android")), allow(dead_code))]
++    #[cfg_attr(any(not(any(test, target_os = "android")), all(target_os = "android", feature = "android-x11")), allow(dead_code))]
+     pub(crate) fn drain_window(&self, rt: &mut impl DrainRuntime<S>, after: impl FnMut(bool)) -> WindowRequests
+     where S: 'static {
+         self.drain_window_with_args(rt, None, None, after)
 diff --git a/crates/rune/src/app/run.rs b/crates/rune/src/app/run.rs
 index e915cfd..a0e7486 100644
 --- a/crates/rune/src/app/run.rs
@@ -273,19 +299,20 @@ index f6f4f11..d774893 100644
              #[unsafe(no_mangle)]
              pub unsafe extern "system" fn JNI_OnLoad(
 diff --git a/crates/rune/src/open_url.rs b/crates/rune/src/open_url.rs
-index fc0f08e..c98991e 100644
+index fc0f08e..b1f8d4b 100644
 --- a/crates/rune/src/open_url.rs
 +++ b/crates/rune/src/open_url.rs
-@@ -253,7 +253,7 @@ impl crate::runtime::HostState {
+@@ -253,7 +253,8 @@ impl crate::runtime::HostState {
  
      /// Opens `link` on Unix desktop with an optional Wayland `XDG_ACTIVATION_TOKEN`, or records
      /// it off a live window.
 -    #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
 +    #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios")), any(not(target_os = "android"), feature = "android-x11")))]
++    #[cfg_attr(all(target_os = "android", feature = "android-x11"), allow(dead_code))]
      pub(crate) fn open_link_with_token(&mut self, link: &Link, token: Option<&str>) -> Result<(), OpenUrlError> {
          if !self.open_urls_natively {
              self.push_url_request(link.url.clone());
-@@ -351,7 +351,7 @@ fn open(url: &str) -> Result<(), OpenUrlError> {
+@@ -351,7 +352,7 @@ fn open(url: &str) -> Result<(), OpenUrlError> {
      if result as usize > 32 { Ok(()) } else { Err(OpenUrlError::Failed(format!("ShellExecute returned {}", result as usize))) }
  }
  
@@ -294,7 +321,7 @@ index fc0f08e..c98991e 100644
  fn open(url: &str) -> Result<(), OpenUrlError> {
      wayland::open_xdg(url, None)
  }
-@@ -361,12 +361,12 @@ fn open(url: &str) -> Result<(), OpenUrlError> {
+@@ -361,12 +362,12 @@ fn open(url: &str) -> Result<(), OpenUrlError> {
      crate::platform::ios::links::open_url(url)
  }
  
@@ -335,6 +362,124 @@ index c714988..0df0813 100644
  pub mod android;
  #[cfg(all(test, not(target_os = "android")))]
  pub(crate) mod android;
+diff --git a/crates/rune/src/platform/embed_frame.rs b/crates/rune/src/platform/embed_frame.rs
+index 73c50f8..dabd102 100644
+--- a/crates/rune/src/platform/embed_frame.rs
++++ b/crates/rune/src/platform/embed_frame.rs
+@@ -235,6 +235,7 @@ pub(crate) fn run_embed_frame_at<E: EmbedSurface>(
+ 
+ /// Runs one embedded layer frame through the shared [`crate::frame::host_step::run`] sequencer.
+ #[inline]
++#[cfg_attr(all(target_os = "android", feature = "android-x11"), allow(dead_code))]
+ pub(crate) fn run_embed_frame<E: EmbedSurface>(surface: &mut E) -> FrameSummary {
+     run_embed_frame_at(surface, None)
+ }
+diff --git a/crates/rune/src/runtime/input/focus_machine.rs b/crates/rune/src/runtime/input/focus_machine.rs
+index 3abd9e4..ad8ee4c 100644
+--- a/crates/rune/src/runtime/input/focus_machine.rs
++++ b/crates/rune/src/runtime/input/focus_machine.rs
+@@ -410,7 +410,7 @@ impl KeyboardState {
+     }
+ 
+     #[inline]
+-    #[cfg_attr(not(any(target_arch = "wasm32", target_os = "android", test)), allow(dead_code))]
++    #[cfg_attr(any(not(any(target_arch = "wasm32", target_os = "android", test)), all(target_os = "android", feature = "android-x11")), allow(dead_code))]
+     pub(in crate::runtime) fn take_key_consumed(&mut self) -> bool {
+         std::mem::take(&mut self.last_key_consumed)
+     }
+diff --git a/crates/rune/src/runtime/input/keys.rs b/crates/rune/src/runtime/input/keys.rs
+index b23dea8..bc10aea 100644
+--- a/crates/rune/src/runtime/input/keys.rs
++++ b/crates/rune/src/runtime/input/keys.rs
+@@ -652,6 +652,7 @@ impl RuntimeCore {
+     /// Commits any open composition at the input method's own request (for example Android's
+     /// `InputConnection.finishComposingText`) without requesting a platform IME restart.
+     #[cfg(any(target_os = "android", test))]
++    #[cfg_attr(all(target_os = "android", feature = "android-x11"), allow(dead_code))]
+     pub(crate) fn finish_composition_from_ime(&mut self) {
+         self.frame.queue.push(Action::FinishIme { reset_ime: false });
+     }
+@@ -759,6 +760,7 @@ impl RuntimeCore {
+     /// Routes committed soft-keyboard text into the focused secure field as `Key::Text`,
+     /// keeping `TextEdit::ime` closed to composition on passwords (matching `web_secure`).
+     #[cfg(any(target_os = "android", test))]
++    #[cfg_attr(all(target_os = "android", feature = "android-x11"), allow(dead_code))]
+     pub(crate) fn commit_secure_text(&mut self, text: String) -> bool {
+         if text.is_empty()
+             || !self.has_secure_focus()
+@@ -778,7 +780,7 @@ impl RuntimeCore {
+     /// the last check, so mobile hosts can re-show a soft keyboard hidden by Back while the field
+     /// kept focus.
+     #[inline]
+-    #[cfg_attr(not(any(target_os = "android", target_os = "ios", test)), allow(dead_code))]
++    #[cfg_attr(any(not(any(target_os = "android", target_os = "ios", test)), all(target_os = "android", feature = "android-x11")), allow(dead_code))]
+     pub(crate) fn take_field_tap(&mut self) -> bool {
+         std::mem::take(&mut self.edit.field_tap)
+     }
+@@ -790,7 +792,7 @@ impl RuntimeCore {
+ 
+     /// Returns and clears whether the most recently dispatched key press was consumed by Rune.
+     #[inline]
+-    #[cfg_attr(not(any(target_arch = "wasm32", target_os = "android", test)), allow(dead_code))]
++    #[cfg_attr(any(not(any(target_arch = "wasm32", target_os = "android", test)), all(target_os = "android", feature = "android-x11")), allow(dead_code))]
+     pub(crate) fn take_key_consumed(&mut self) -> bool {
+         self.kbd.take_key_consumed()
+     }
+diff --git a/crates/rune/src/runtime/input/popup.rs b/crates/rune/src/runtime/input/popup.rs
+index 90099a0..a135986 100644
+--- a/crates/rune/src/runtime/input/popup.rs
++++ b/crates/rune/src/runtime/input/popup.rs
+@@ -77,7 +77,7 @@ impl RuntimeCore {
+ 
+     /// Takes the next queued text menu for a host with `host.text_menus`, marking it open.
+     /// Returns `None` when no text menu is waiting or one is already open.
+-    #[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
++    #[cfg_attr(any(not(any(target_os = "android", test)), all(target_os = "android", feature = "android-x11")), allow(dead_code))]
+     pub(crate) fn take_text_menu(&mut self) -> Option<Show> {
+         if !self.host.text_menus || self.host.popups.is_open() {
+             return None;
+diff --git a/crates/rune/src/runtime/selection/touch_ui.rs b/crates/rune/src/runtime/selection/touch_ui.rs
+index 0f5a684..9f1f3d0 100644
+--- a/crates/rune/src/runtime/selection/touch_ui.rs
++++ b/crates/rune/src/runtime/selection/touch_ui.rs
+@@ -5,7 +5,7 @@
+ //! Each dragged handle stops short of the opposite end so a range selection never inverts or
+ //! collapses to empty; holding a handle at a viewport's top or bottom edge drives the runtime's
+ //! shared `edge_scroll` machine.
+-#![cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
++#![cfg_attr(any(not(any(target_os = "android", test)), all(target_os = "android", feature = "android-x11")), allow(dead_code))]
+ 
+ use super::*;
+ use super::selectable::phase;
+diff --git a/crates/rune/src/runtime/shared_state.rs b/crates/rune/src/runtime/shared_state.rs
+index 0e6ddb4..a447470 100644
+--- a/crates/rune/src/runtime/shared_state.rs
++++ b/crates/rune/src/runtime/shared_state.rs
+@@ -149,6 +149,7 @@ impl<S: 'static> SharedState<S> {
+         PeerSubscription { id, shared: Rc::downgrade(self) }
+     }
+ 
++    #[cfg_attr(all(target_os = "android", feature = "android-x11"), allow(dead_code))]
+     pub(crate) fn update_peer_waker(&self, id: u64, waker: Waker) {
+         if let Some(peer) = self.peers.borrow_mut().iter_mut().find(|p| p.id == id) {
+             peer.waker = waker;
+@@ -183,6 +184,7 @@ impl<S: 'static> SharedState<S> {
+     }
+ 
+     #[cfg(any(target_os = "android", test))]
++    #[cfg_attr(all(target_os = "android", feature = "android-x11"), allow(dead_code))]
+     pub(crate) fn take_state_for_init(&self) -> S {
+         self.take_state()
+     }
+@@ -516,7 +518,7 @@ impl<S: 'static> HostRuntime<S> {
+         }
+     }
+ 
+-    #[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
++    #[cfg_attr(any(not(any(target_os = "android", test)), all(target_os = "android", feature = "android-x11")), allow(dead_code))]
+     pub(crate) fn update_peer_waker(&mut self, waker: Waker) {
+         if let Self::Shared(rt) = self {
+             rt.shared.update_peer_waker(rt.peer.id(), waker);
 diff --git a/crates/rune/src/window/event_loop.rs b/crates/rune/src/window/event_loop.rs
 index d24c8b6..eab8d8a 100644
 --- a/crates/rune/src/window/event_loop.rs
@@ -354,6 +499,43 @@ index d24c8b6..eab8d8a 100644
      run_configured(factory, args, options.accessory, true, true)
  }
  
+diff --git a/crates/rune/src/window/handle.rs b/crates/rune/src/window/handle.rs
+index ce9c81b..88bbe16 100644
+--- a/crates/rune/src/window/handle.rs
++++ b/crates/rune/src/window/handle.rs
+@@ -57,6 +57,7 @@ pub(super) enum Route {
+     Bound { proxy: BoundSink, slot: usize, startup_token: Option<String> },
+     /// Non-winit host callback (Android page stack and host-side tests).
+     #[cfg(not(target_arch = "wasm32"))]
++    #[cfg_attr(all(target_os = "android", feature = "android-x11"), allow(dead_code))]
+     Callback { send: Arc<dyn Fn(WakeEvent) + Send + Sync>, slot: usize },
+ }
+ 
+@@ -125,7 +126,7 @@ impl WindowHandle {
+     /// Routes requests to a non-winit host callback (Android page stack and host-side tests),
+     /// draining requests queued before binding in order outside the route lock.
+     #[cfg(not(target_arch = "wasm32"))]
+-    #[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
++    #[cfg_attr(any(not(any(target_os = "android", test)), all(target_os = "android", feature = "android-x11")), allow(dead_code))]
+     pub(crate) fn bind_callback(&self, send: Arc<dyn Fn(WakeEvent) + Send + Sync>, slot: usize) {
+         self.native.non_winit.store(true, Ordering::Release);
+         let queued = {
+@@ -143,13 +144,13 @@ impl WindowHandle {
+     }
+ 
+     /// Publishes readiness for non-winit hosts (Android page stack).
+-    #[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
++    #[cfg_attr(any(not(any(target_os = "android", test)), all(target_os = "android", feature = "android-x11")), allow(dead_code))]
+     pub(crate) fn set_ready(&self, ready: bool) {
+         self.native.ready.store(ready, Ordering::Release);
+     }
+ 
+     /// Publishes or clears the display scale for non-winit hosts (Android page stack).
+-    #[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
++    #[cfg_attr(any(not(any(target_os = "android", test)), all(target_os = "android", feature = "android-x11")), allow(dead_code))]
+     pub(crate) fn set_non_winit_scale(&self, scale: Option<f64>) {
+         let bits = scale
+             .filter(|s| s.is_finite() && *s > 0.0)
 diff --git a/crates/rune/src/window/mod.rs b/crates/rune/src/window/mod.rs
 index a7ee1c1..71115c4 100644
 --- a/crates/rune/src/window/mod.rs
@@ -544,11 +726,40 @@ index 6a4528b..c2ff977 100644
          orbital_platform: { redox },
      }
  
+diff --git a/vendor/winit/src/platform_impl/linux/common/xkb/state.rs b/vendor/winit/src/platform_impl/linux/common/xkb/state.rs
+index b1704f2..ae710fb 100644
+--- a/vendor/winit/src/platform_impl/linux/common/xkb/state.rs
++++ b/vendor/winit/src/platform_impl/linux/common/xkb/state.rs
+@@ -26,7 +26,7 @@ struct ResolvedModMasks {
+ impl ResolvedModMasks {
+     fn from_keymap(keymap: &XkbKeymap) -> Self {
+         let probe = unsafe { (XKBH.xkb_state_new)(keymap.as_ptr()) };
+-        let mut mask_for = |name: &[u8]| -> Option<xkb::xkb_mod_mask_t> {
++        let mask_for = |name: &[u8]| -> Option<xkb::xkb_mod_mask_t> {
+             let idx =
+                 unsafe { (XKBH.xkb_keymap_mod_get_index)(keymap.as_ptr(), name.as_ptr() as *const c_char) };
+             if idx == xkb::XKB_MOD_INVALID {
 diff --git a/vendor/winit/src/platform_impl/linux/mod.rs b/vendor/winit/src/platform_impl/linux/mod.rs
-index 88d8e56..3c6ce67 100644
+index 88d8e56..6d70573 100644
 --- a/vendor/winit/src/platform_impl/linux/mod.rs
 +++ b/vendor/winit/src/platform_impl/linux/mod.rs
-@@ -1063,6 +1063,12 @@ fn is_main_thread() -> bool {
+@@ -879,6 +879,7 @@ impl ActiveEventLoop {
+ 
+     /// Rune: opt into waking from `ControlFlow::Wait` on any Wayland display read; no-op on X11.
+     #[inline]
++    #[cfg_attr(all(target_os = "android", feature = "x11"), allow(dead_code))]
+     pub fn set_wake_on_wayland_read(&self, wake: bool) {
+         match *self {
+             #[cfg(wayland_platform)]
+@@ -892,6 +893,7 @@ impl ActiveEventLoop {
+ 
+     /// Rune: drops Wayland `WindowState` entries for already-dropped windows; no-op on X11.
+     #[inline]
++    #[cfg_attr(all(target_os = "android", feature = "x11"), allow(dead_code))]
+     pub fn reap_closed_wayland_windows(&self) {
+         match *self {
+             #[cfg(wayland_platform)]
+@@ -1063,6 +1065,12 @@ fn is_main_thread() -> bool {
      rustix::thread::gettid() == rustix::process::getpid()
  }
  

@@ -34,8 +34,21 @@ index 8d8163c..97b8ea0 100644
  version = "0.13"
  
  [target.'cfg(target_os = "macos")'.dependencies.image]
+diff --git a/src/lib.rs b/src/lib.rs
+index 7c91b00..77daf8d 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -23,7 +23,7 @@ mod platform;
+ 
+ #[cfg(all(
+ 	unix,
+-	not(any(target_os = "macos", target_os = "android", target_os = "emscripten")),
++	not(any(target_os = "macos", target_os = "emscripten")),
+ ))]
+ pub use platform::{ClearExtLinux, GetExtLinux, LinuxClipboardKind, SetExtLinux};
+ 
 diff --git a/src/platform/linux/mod.rs b/src/platform/linux/mod.rs
-index 2c525cb..9eb19e0 100644
+index 2c525cb..180379a 100644
 --- a/src/platform/linux/mod.rs
 +++ b/src/platform/linux/mod.rs
 @@ -5,7 +5,7 @@ use std::{
@@ -108,7 +121,15 @@ index 2c525cb..9eb19e0 100644
  			Clipboard::WlDataControl(clipboard) => clipboard.get_file_list(self.selection),
  		}
  	}
-@@ -250,7 +250,7 @@ impl<'clipboard> Set<'clipboard> {
+@@ -212,6 +212,7 @@ impl GetExtLinux for crate::Get<'_> {
+ 
+ /// Configuration on how long to wait for a new X11 copy event is emitted.
+ #[derive(Default)]
++#[cfg_attr(target_os = "android", allow(dead_code))]
+ pub(crate) enum WaitConfig {
+ 	/// Waits until the given [`Instant`] has reached.
+ 	Until(Instant),
+@@ -250,7 +251,7 @@ impl<'clipboard> Set<'clipboard> {
  				clipboard.set_text(text, self.selection, self.wait, self.exclude_from_history)
  			}
  
@@ -117,7 +138,7 @@ index 2c525cb..9eb19e0 100644
  			Clipboard::WlDataControl(clipboard) => {
  				clipboard.set_text(text, self.selection, self.wait, self.exclude_from_history)
  			}
-@@ -263,7 +263,7 @@ impl<'clipboard> Set<'clipboard> {
+@@ -263,7 +264,7 @@ impl<'clipboard> Set<'clipboard> {
  				clipboard.set_html(html, alt, self.selection, self.wait, self.exclude_from_history)
  			}
  
@@ -126,7 +147,7 @@ index 2c525cb..9eb19e0 100644
  			Clipboard::WlDataControl(clipboard) => {
  				clipboard.set_html(html, alt, self.selection, self.wait, self.exclude_from_history)
  			}
-@@ -277,7 +277,7 @@ impl<'clipboard> Set<'clipboard> {
+@@ -277,7 +278,7 @@ impl<'clipboard> Set<'clipboard> {
  				clipboard.set_image(image, self.selection, self.wait, self.exclude_from_history)
  			}
  
@@ -135,7 +156,7 @@ index 2c525cb..9eb19e0 100644
  			Clipboard::WlDataControl(clipboard) => {
  				clipboard.set_image(image, self.selection, self.wait, self.exclude_from_history)
  			}
-@@ -293,7 +293,7 @@ impl<'clipboard> Set<'clipboard> {
+@@ -293,7 +294,7 @@ impl<'clipboard> Set<'clipboard> {
  				self.exclude_from_history,
  			),
  
@@ -144,7 +165,7 @@ index 2c525cb..9eb19e0 100644
  			Clipboard::WlDataControl(clipboard) => clipboard.set_file_list(
  				file_list,
  				self.selection,
-@@ -423,7 +423,7 @@ impl<'clipboard> Clear<'clipboard> {
+@@ -423,7 +424,7 @@ impl<'clipboard> Clear<'clipboard> {
  	fn clear_inner(self, selection: LinuxClipboardKind) -> Result<(), Error> {
  		match self.clipboard {
  			Clipboard::X11(clipboard) => clipboard.clear(selection),
@@ -153,6 +174,19 @@ index 2c525cb..9eb19e0 100644
  			Clipboard::WlDataControl(clipboard) => clipboard.clear(selection),
  		}
  	}
+diff --git a/src/platform/linux/x11.rs b/src/platform/linux/x11.rs
+index 25a8211..5927a58 100644
+--- a/src/platform/linux/x11.rs
++++ b/src/platform/linux/x11.rs
+@@ -1049,7 +1049,7 @@ impl Clipboard {
+ 		let bytes = self.inner.read(&formats, selection)?.bytes;
+ 
+ 		let cursor = std::io::Cursor::new(&bytes);
+-		let mut reader = image::io::Reader::new(cursor);
++		let mut reader = image::ImageReader::new(cursor);
+ 		reader.set_format(image::ImageFormat::Png);
+ 		let image = match reader.decode() {
+ 			Ok(img) => img.into_rgba8(),
 diff --git a/src/platform/mod.rs b/src/platform/mod.rs
 index 268eb47..781c41d 100644
 --- a/src/platform/mod.rs
