@@ -87,12 +87,14 @@ there. A Plasma *desktop* icon is a separate thing: the desktop view shows the c
 
 ## CI
 
-`.github/workflows/build-rune.yml` runs on `workflow_dispatch` and four times a day (01:00, 07:00,
+`.github/workflows/build-daily.yml` schedules this build four times a day (01:00, 07:00,
 13:00 and 19:00 UTC). It resolves the newest upstream tag, skips when that release already exists,
-and otherwise builds, packages, creates `rune-v<version>-android-r<rev>`, and dispatches
-`apt-repo.yml`. The release is created with `--latest=false`, so the newest `opencode2` release
-stays GitHub's Latest release. A manual dispatch can pass `opencode_rune_tag` to build a specific
-tag. The apt repo collects the newest deb of each package (`opencode2`, `opencode-rune`)
+and otherwise calls the reusable `.github/workflows/build-rune.yml` to build, package, create
+`rune-v<version>-android-r<rev>`, and dispatch `apt-repo.yml`. The release is created with
+`--latest=false`, so the newest `opencode2` release stays GitHub's Latest release. A manual
+dispatch with `target=rune` (or `all`) can pass `opencode_rune_tag` to build a specific tag;
+set `force` to rebuild and replace an existing release for the same version.
+The apt repo collects the newest deb of each package (`opencode2`, `opencode-rune`)
 independently, so a GUI release does not evict the TUI package.
 
 ## Bumping sources

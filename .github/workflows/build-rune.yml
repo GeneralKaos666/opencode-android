@@ -1,25 +1,35 @@
 name: build-opencode-rune
 
-# OpenCode (Rune) desktop GUI for Termux: aarch64/bionic, X11 client of termux-x11.
-# Follows upstream opencode-rune tags; publishes `rune-v<version>-android-r<rev>`
-# and dispatches apt-repo.
+# Reusable OpenCode (Rune) GUI build, called by build-daily.yml after it
+# resolves the upstream tags and release state. aarch64/bionic, X11 client of
+# termux-x11; publishes `rune-v<version>-android-r<rev>` and dispatches
+# apt-repo.
 on:
-  schedule:
-    - cron: '0 1,7,13,19 * * *' # Four times a day: 01:00, 07:00, 13:00 & 19:00 UTC
-  workflow_dispatch:
+  workflow_call:
     inputs:
-      opencode_rune_tag:
-        description: 'Upstream opencode-rune tag (empty = latest)'
+      version:
+        required: true
+        type: string
+      suffix:
+        required: true
+        type: string
+      tag:
+        required: true
+        type: string
+      upstream_tag:
+        required: true
+        type: string
+      upstream_rev:
+        required: true
+        type: string
+      rune_rev:
+        required: true
+        type: string
+      reset:
+        description: 'Delete an existing release for the same tag before building'
         required: false
-        default: ''
-      version_suffix:
-        description: 'Termux package revision (bump when rebuilding the same sources)'
-        required: false
-        default: '1'
-      force:
-        description: 'Rebuild and replace an existing release'
-        required: false
-        default: 'false'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -31,86 +41,15 @@ env:
   NDK_DIR: /opt/android-ndk
 
 jobs:
-  resolve:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    outputs:
-      version: ${{ steps.ver.outputs.version }}
-      suffix: ${{ steps.ver.outputs.suffix }}
-      tag: ${{ steps.ver.outputs.tag }}
-      upstream_tag: ${{ steps.ver.outputs.upstream_tag }}
-      upstream_rev: ${{ steps.ver.outputs.upstream_rev }}
-      rune_rev: ${{ steps.ver.outputs.rune_rev }}
-      should_build: ${{ steps.existing.outputs.should_build }}
-      reset: ${{ steps.existing.outputs.reset }}
-    steps:
-      - name: Checkout resolve inputs
-        uses: actions/checkout@v7
-        with:
-          sparse-checkout: |
-            scripts
-            rune.env
-          sparse-checkout-cone-mode: false
-
-      - name: Resolve version
-        id: ver
-        env:
-          OPENCODE_RUNE_TAG: ${{ inputs.opencode_rune_tag || '' }}
-        run: |
-          RESOLVED="$(bash scripts/rune-source.sh)"
-          eval "$RESOLVED"
-          SUFFIX="${{ inputs.version_suffix || '1' }}"
-          case "$SUFFIX" in ''|*[!0-9]*|0) echo "version_suffix must be a positive integer" >&2; exit 1 ;; esac
-          TAG="rune-v${RUNE_APP_VERSION}-android-r${SUFFIX}"
-          {
-            echo "version=$RUNE_APP_VERSION"
-            echo "suffix=$SUFFIX"
-            echo "tag=$TAG"
-            echo "upstream_tag=$OPENCODE_RUNE_TAG"
-            echo "upstream_rev=$OPENCODE_RUNE_REV"
-            echo "rune_rev=$RUNE_REV"
-          } >> "$GITHUB_OUTPUT"
-          echo "building $TAG from opencode-rune $OPENCODE_RUNE_TAG"
-
-      - name: Existing release
-        id: existing
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ steps.ver.outputs.tag }}
-          FORCE: ${{ inputs.force || 'false' }}
-          EVENT: ${{ github.event_name }}
-        run: |
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            if [ "$FORCE" = "true" ] || [ "$EVENT" = "workflow_dispatch" ]; then
-              echo "manual force: will delete existing release $TAG"
-              SHOULD_BUILD=true
-              RESET=true
-            else
-              echo "release $TAG already exists, skipping"
-              SHOULD_BUILD=false
-              RESET=false
-            fi
-          else
-            SHOULD_BUILD=true
-            RESET=false
-          fi
-          {
-            echo "should_build=$SHOULD_BUILD"
-            echo "reset=$RESET"
-          } >> "$GITHUB_OUTPUT"
-
   build:
-    needs: resolve
-    if: needs.resolve.outputs.should_build == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     env:
-      OPENCODE_RUNE_TAG: ${{ needs.resolve.outputs.upstream_tag }}
-      OPENCODE_RUNE_REV: ${{ needs.resolve.outputs.upstream_rev }}
-      RUNE_REV: ${{ needs.resolve.outputs.rune_rev }}
-      RUNE_APP_VERSION: ${{ needs.resolve.outputs.version }}
-      RUNE_VERSION_SUFFIX: ${{ needs.resolve.outputs.suffix }}
+      OPENCODE_RUNE_TAG: ${{ inputs.upstream_tag }}
+      OPENCODE_RUNE_REV: ${{ inputs.upstream_rev }}
+      RUNE_REV: ${{ inputs.rune_rev }}
+      RUNE_APP_VERSION: ${{ inputs.version }}
+      RUNE_VERSION_SUFFIX: ${{ inputs.suffix }}
     steps:
       - name: Checkout repo
         uses: actions/checkout@v7
@@ -158,21 +97,21 @@ jobs:
         run: make package-rune
 
       - name: Reset existing release (manual force)
-        if: needs.resolve.outputs.reset == 'true'
+        if: inputs.reset
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ needs.resolve.outputs.tag }}
+          TAG: ${{ inputs.tag }}
         run: gh release delete "$TAG" --yes --cleanup-tag
 
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ needs.resolve.outputs.tag }}
-          UPSTREAM_TAG: ${{ needs.resolve.outputs.upstream_tag }}
-          UPSTREAM_REV: ${{ needs.resolve.outputs.upstream_rev }}
-          RUNE_REV_SHA: ${{ needs.resolve.outputs.rune_rev }}
+          TAG: ${{ inputs.tag }}
+          UPSTREAM_TAG: ${{ inputs.upstream_tag }}
+          UPSTREAM_REV: ${{ inputs.upstream_rev }}
+          RUNE_REV_SHA: ${{ inputs.rune_rev }}
         run: |
           gh release create "$TAG" \
             out/opencode-rune_*.deb \

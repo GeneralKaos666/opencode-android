@@ -2,7 +2,6 @@
 
 [![latest release](https://img.shields.io/github/v/release/GeneralKaos666/opencode-android)](https://github.com/GeneralKaos666/opencode-android/releases)
 [![build](https://github.com/GeneralKaos666/opencode-android/actions/workflows/build-daily.yml/badge.svg)](https://github.com/GeneralKaos666/opencode-android/actions/workflows/build-daily.yml)
-[![rune](https://github.com/GeneralKaos666/opencode-android/actions/workflows/build-rune.yml/badge.svg)](https://github.com/GeneralKaos666/opencode-android/actions/workflows/build-rune.yml)
 
 Native Android/aarch64 builds of OpenCode for Termux. There is no proot,
 no glibc, and no emulation. Two packages are built from this repository:
@@ -182,10 +181,12 @@ to Termux's registered OpenCode service
 desktop entry and the upstream icon set, so the app also appears in the
 launcher.
 
-Rune releases use tags like `rune-v<version>-android-r<rev>`. CI checks
+Rune releases use tags like `rune-v<version>-android-r<rev>`. The
+[`build-daily.yml`](.github/workflows/build-daily.yml) scheduler checks
 the latest `anomalyco/opencode-rune` tag four times a day (01:00, 07:00,
-13:00 and 19:00 UTC) and on `workflow_dispatch`
-([`.github/workflows/build-rune.yml`](.github/workflows/build-rune.yml)).
+13:00 and 19:00 UTC) and on `workflow_dispatch`, then calls the reusable
+[`build-rune.yml`](.github/workflows/build-rune.yml) only when that release
+is missing or a manual force rebuild is requested.
 It takes the framework rev from that tag's `Cargo.toml`, so both sources
 move together. The package version is the tag without `v`, for example
 `0.0.0-dev-520`, with Debian epoch `1` so it upgrades the older `0.1.0`
@@ -429,8 +430,9 @@ The Rune GUI builds with `make rune`, which resolves the latest upstream
 tag, takes the framework rev from its `Cargo.toml`, clones and patches both
 sources, then runs `cargo build --target aarch64-linux-android`. Set
 `OPENCODE_RUNE_TAG` (and optionally `OPENCODE_RUNE_REV` or `RUNE_REV`) to
-pin a build. Package it with `make package-rune`. CI runs both in
-[`.github/workflows/build-rune.yml`](.github/workflows/build-rune.yml). You
+pin a build. Package it with `make package-rune`. CI runs both from
+[`.github/workflows/build-daily.yml`](.github/workflows/build-daily.yml),
+which calls the reusable `build-cli.yml` and `build-rune.yml` workflows. You
 need Android NDK r28b, Zig 0.17.x (for the Ghostty VT build script), Rust
 with the Android target, and the crate checksum in `rune.env`. Scheduled
 builds follow tags automatically; if upstream changes the patch context,

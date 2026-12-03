@@ -1,0 +1,377 @@
+name: build-opencode-android
+
+# Reusable CLI build, called by build-daily.yml after it resolves the
+# upstream tag, dependency versions and release state. Publishing `opencode2`
+# for Termux/Android-arm64.
+on:
+  workflow_call:
+    inputs:
+      upstream_tag:
+        required: true
+        type: string
+      version_suffix:
+        required: true
+        type: string
+      release_tag:
+        required: true
+        type: string
+      release_name:
+        required: true
+        type: string
+      opentui_version:
+        required: true
+        type: string
+      bun_version:
+        required: true
+        type: string
+      pty_package:
+        required: true
+        type: string
+      pty_version:
+        required: true
+        type: string
+      bun_pty_version:
+        required: true
+        type: string
+      reset:
+        description: 'Delete an existing release for the same tag before building'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  actions: write # dispatch apt-repo.yml after Create release
+
+env:
+  ZIG_VERSION: 0.17.1
+  NDK_VERSION: r28b
+  NDK_DIR: /opt/android-ndk
+  REPO_UPSTREAM: anomalyco/opencode
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      UPSTREAM_TAG: ${{ inputs.upstream_tag }}
+      RELEASE_TAG: ${{ inputs.release_tag }}
+      OPENTUI_VERSION: ${{ inputs.opentui_version }}
+      BUN_VERSION: ${{ inputs.bun_version }}
+      PTY_PACKAGE: ${{ inputs.pty_package }}
+      PTY_VERSION: ${{ inputs.pty_version }}
+      BUN_PTY_VERSION: ${{ inputs.bun_pty_version }}
+      OPENCODE_VERSION: ${{ inputs.upstream_tag }}-android-termux.${{ inputs.version_suffix }}
+      OPENCODE_CHANNEL: android-termux
+      BUN_COMPILE_RELEASE: bun-v${{ inputs.bun_version }}
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7
+
+      - name: Reset existing release (manual force rebuild)
+        if: inputs.reset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete "${{ inputs.release_tag }}" --yes --cleanup-tag
+          echo "deleted release ${{ inputs.release_tag }}"
+
+      - name: Install host deps
+        run: sudo apt-get update && sudo apt-get install -y wget unzip xz-utils dpkg-dev
+
+      - name: Free runner disk (early)
+        # GH runners ship GBs of unused tooling; this build additionally needs
+        # NDK + Rust + all-platform node_modules before the final cleanup runs.
+        run: |
+          df -h / /tmp
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL /usr/local/share/boost \
+            /usr/share/swift /opt/microsoft
+          sudo docker image prune --all --force 2>/dev/null || true
+          df -h / /tmp
+
+      - name: Check vendor cache (or select vendors to build)
+        id: vendors
+        env:
+          OPENTUI_VERSION: ${{ inputs.opentui_version }}
+          BUN_PTY_VERSION: ${{ inputs.bun_pty_version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p out
+          bash scripts/build-vendors.sh --plan >> "$GITHUB_OUTPUT"
+
+      - name: Install Zig
+        # Renderer only: libopentui is built from source with zig (NDK sysroot).
+        if: steps.vendors.outputs.need_libopentui == 'true'
+        run: |
+          cd /tmp || exit
+          wget -q "https://ziglang.org/download/${ZIG_VERSION}/zig-x86_64-linux-${ZIG_VERSION}.tar.xz" -O zig.tar.xz
+          tar xf zig.tar.xz
+          echo "/tmp/zig-x86_64-linux-${ZIG_VERSION}" >> "$GITHUB_PATH"
+          export PATH="/tmp/zig-x86_64-linux-${ZIG_VERSION}:$PATH"
+          zig version
+
+      - name: Install Android NDK
+        if: steps.vendors.outputs.need_libopentui == 'true' || steps.vendors.outputs.need_pty == 'true'
+        run: |
+          if [ ! -d "$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64" ]; then
+            cd /tmp || exit
+            wget -q "https://dl.google.com/android/repository/android-ndk-${NDK_VERSION}-linux.zip" -O ndk.zip
+            sudo mkdir -p /opt
+            sudo unzip -q ndk.zip -d /opt/
+            sudo mv "/opt/android-ndk-${NDK_VERSION}" "$NDK_DIR"
+          fi
+
+      - name: Install Rust Android target
+        if: steps.vendors.outputs.need_pty == 'true'
+        run: |
+          rustup target add aarch64-linux-android
+          rustc --version
+          cargo --version
+
+      - name: Install host Bun
+        run: |
+          curl -fsSL https://bun.sh/install | bash -s "bun-v${BUN_VERSION}"
+          echo "$HOME/.bun/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.bun/bin:$PATH"
+          test "$(bun --version)" = "${BUN_VERSION}"
+
+      - name: Check Bun android base exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/oven-sh/bun/releases/tags/bun-v${BUN_VERSION}" | \
+            grep -q "bun-linux-aarch64-android.zip" || \
+            { echo "bun v${BUN_VERSION} has no android base binary" >&2; exit 1; }
+
+      - name: Clone upstream + apply patches
+        run: |
+          rm -rf upstream
+          git clone --depth 1 --branch "${UPSTREAM_TAG}" "https://github.com/${REPO_UPSTREAM}.git" upstream
+          cd upstream || exit
+          git apply --check ../patches/cli-build-android.patch
+          git apply ../patches/cli-build-android.patch
+          git apply --check ../patches/watcher-android.patch
+          git apply ../patches/watcher-android.patch
+          git apply --check ../patches/tui-thinking-tap-android.patch
+          git apply ../patches/tui-thinking-tap-android.patch
+          git apply --check ../patches/daemon-pty-socket-android.patch
+          git apply ../patches/daemon-pty-socket-android.patch
+
+      - name: Install JS deps
+        run: |
+          export PATH="$HOME/.bun/bin:$PATH"
+          cd upstream || exit
+          bun install --ignore-scripts
+          # harden against truncated extraction (seen with some fetch paths).
+          # deps come and go between upstream releases, so only assert on the
+          # ones this lockfile actually resolves.
+          check_truncated() {
+            pkg="$1"
+            f="$2"
+            if ! grep -q "\"$pkg\":" bun.lock; then
+              echo "skip $pkg: not resolved by this lockfile"
+              return 0
+            fi
+            # shellcheck disable=SC2086  # $f holds a glob pattern; expansion is intended
+            if ! ls $f >/dev/null 2>&1; then echo "bun install looks truncated ($f)"; return 1; fi
+          }
+          check_truncated '@opentelemetry/sdk-metrics' 'node_modules/.bun/@opentelemetry+sdk-metrics@*/node_modules/@opentelemetry/sdk-metrics/build/esm/export/AggregationTemporality.js'
+          check_truncated '@opentelemetry/resources' 'node_modules/.bun/@opentelemetry+resources@*/node_modules/@opentelemetry/resources/build/src/detect-resources.js'
+
+      - name: Patch opentui loader for Android
+        run: |
+          export PATH="$HOME/.bun/bin:$PATH"
+          python3 scripts/patch-opentui-loader.py upstream
+
+      - name: Patch opentui FFI pointers for ARM64 (keep BigInt)
+        # aarch64 native handles can exceed JS 2**53; stock @opentui/core 0.7.0
+        # coerces them to numbers and throws "Pointer exceeds safe integer
+        # range" in createContext/Tui.run. Bun FFI accepts bigint pointers, so
+        # keep them as bigint instead of coercing to a number.
+        run: |
+          export PATH="$HOME/.bun/bin:$PATH"
+          python3 scripts/patch-opentui-ffi-pointer.py upstream
+
+      - name: Ensure vendors (stage cached, build missing, publish new)
+        # Always runs: verifies + stages the vendored natives into out/, builds
+        # whatever is missing from source, ELF-gates it, uploads it to the
+        # `vendors` release, and commits only vendor/manifest.txt (same job, no
+        # loop: this workflow has no push trigger).
+        env:
+          REPO_ROOT: ${{ github.workspace }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/build-vendors.sh --publish
+
+      - name: Clean Rust build dirs (early, before embed install)
+        # cargo target/ dirs are GBs; the all-platform bun install below needs
+        # room (workerd/darwin/win prebuilds). Final cleanup repeats this.
+        if: steps.vendors.outputs.need_pty == 'true'
+        run: |
+          rm -rf work/bun-pty-*/rust-pty/target ~/.cargo/registry/cache
+          rm -f /tmp/ndk.zip /tmp/zig.tar.xz
+          df -h / /tmp
+
+      - name: Fetch embed deps (all-platform native packages)
+        # build.ts embeds @opentui/core-linux-arm64-musl at compile time, but
+        # only an --os="*"/--cpu="*" install materializes that dir. The android
+        # watcher .node is located by absolute path (Bun won't resolve the
+        # os:android package name on a linux host). Do it here (also runs
+        # postinstall scripts like fix-node-pty) so the next step can
+        # overwrite the file BEFORE the bundler reads it; the CLI build
+        # then uses --skip-install and stays deterministic.
+        run: |
+          export PATH="$HOME/.bun/bin:$PATH"
+          cd upstream || exit
+          bun install --os="*" --cpu="*"
+          if ! ls -d node_modules/.bun/@opentui+core-linux-arm64-musl@*/node_modules/@opentui/core-linux-arm64-musl 2>/dev/null; then
+            TUIVER=$(python3 -c "import json; print(json.load(open('package.json'))['workspaces']['catalog']['@opentui/core'])" 2>/dev/null || python3 -c "import json; print(json.load(open('packages/cli/package.json'))['dependencies'].get('@opentui/core','0.7.0'))")
+            echo "bun skipped opentui musl package; fetching @opentui/core-linux-arm64-musl@$TUIVER"
+            mkdir -p node_modules/@opentui/core-linux-arm64-musl
+            curl -fsSL "https://registry.npmjs.org/@opentui/core-linux-arm64-musl/-/core-linux-arm64-musl-${TUIVER}.tgz" | \
+              tar xz -C node_modules/@opentui/core-linux-arm64-musl --strip-components=1
+          fi
+          ls -d node_modules/.bun/@opentui+core-linux-arm64-musl@*/node_modules/@opentui/core-linux-arm64-musl 2>/dev/null || \
+            ls -d node_modules/@opentui/core-linux-arm64-musl
+          # Bun may skip os:android optionals even with --os="*"; fetch the
+          # exact tarball from the registry so the bundler can resolve it.
+          if ! ls -d node_modules/.bun/@parcel+watcher-android-arm64@*/node_modules/@parcel/watcher-android-arm64 2>/dev/null && \
+             ! ls -d node_modules/@parcel/watcher-android-arm64 2>/dev/null; then
+            WVER=$(python3 -c "import json; print(json.load(open('packages/core/package.json'))['dependencies']['@parcel/watcher'])")
+            echo "bun skipped android watcher; fetching @parcel/watcher-android-arm64@$WVER"
+            mkdir -p node_modules/@parcel/watcher-android-arm64
+            curl -fsSL "https://registry.npmjs.org/@parcel/watcher-android-arm64/-/watcher-android-arm64-${WVER}.tgz" | \
+              tar xz -C node_modules/@parcel/watcher-android-arm64 --strip-components=1
+          fi
+          ls -d node_modules/.bun/@parcel+watcher-android-arm64@*/node_modules/@parcel/watcher-android-arm64 2>/dev/null || \
+            ls -d node_modules/@parcel/watcher-android-arm64
+          PTY_MUSL="${PTY_PACKAGE}-linux-arm64-musl"
+          PTY_SLUG="${PTY_MUSL/\//+}"
+          if ! ls -d node_modules/.bun/"${PTY_SLUG}"@*/node_modules/"$PTY_MUSL" 2>/dev/null; then
+            echo "bun skipped pty musl package; fetching ${PTY_MUSL}@$PTY_VERSION"
+            mkdir -p "node_modules/$PTY_MUSL"
+            curl -fsSL "https://registry.npmjs.org/${PTY_MUSL}/-/${PTY_MUSL#*/}-${PTY_VERSION}.tgz" | \
+              tar xz -C "node_modules/$PTY_MUSL" --strip-components=1
+          fi
+          ls -d node_modules/.bun/"${PTY_SLUG}"@*/node_modules/"$PTY_MUSL" 2>/dev/null || \
+            ls -d "node_modules/$PTY_MUSL"
+          ls node_modules/.bun/bun-pty@*/node_modules/bun-pty/rust-pty/target/release/librust_pty_arm64.so 2>/dev/null || \
+            ls node_modules/bun-pty/rust-pty/target/release/librust_pty_arm64.so
+
+      - name: Swap CI bionic lib into the npm musl slot (embed pure bionic)
+        # Overwriting that file makes the binary self-contained: no musl
+        # bytes, no runtime override needed.
+        run: |
+          MUSL_PKG=$(ls -d upstream/node_modules/.bun/@opentui+core-linux-arm64-musl@*/node_modules/@opentui/core-linux-arm64-musl 2>/dev/null || \
+            ls -d upstream/node_modules/@opentui/core-linux-arm64-musl)
+          if [ -z "$MUSL_PKG" ] || [ ! -f "$MUSL_PKG/libopentui.so" ]; then
+            echo "missing opentui musl pkg" >&2
+            find upstream/node_modules/@opentui -maxdepth 1 -print 2>/dev/null | head -10
+            exit 1
+          fi
+          cp -v out/libopentui.so "$MUSL_PKG/libopentui.so"
+          bash scripts/check-elf.sh --no-errno-location "$MUSL_PKG/libopentui.so"
+
+      - name: Swap CI natives into embed slots
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # Inline lib: the bionic cdylib overwrites bun-pty's glibc
+        # librust_pty_arm64.so, which Bun's compile-time require picks for arm64
+        # (no source change needed).
+        # Daemon: the platform package resolves through the patched
+        # resolveOpencodePty (android -> linux-arm64-musl). Upstream's 0.3.3
+        # musl static binary runs on bionic and honours
+        # OPENCODE_PTY_SOCKET_DIR (set from TMPDIR by our daemon patch), so it
+        # is embedded as-is. Older tags whose daemon hardcoded /tmp (<= 0.3.1)
+        # get the matching vendored, TMPDIR-patched binary instead.
+        run: |
+          PTY_MUSL="${PTY_PACKAGE}-linux-arm64-musl"
+          PTY_SLUG="${PTY_MUSL/\//+}"
+          PTY_PKG=$(ls -d upstream/node_modules/.bun/"${PTY_SLUG}"@*/node_modules/"$PTY_MUSL" 2>/dev/null || \
+            ls -d "upstream/node_modules/$PTY_MUSL")
+          if [ -z "$PTY_PKG" ] || [ ! -f "$PTY_PKG/bin/opencode-pty" ]; then
+            echo "missing pty musl pkg" >&2
+            find "upstream/node_modules/${PTY_PACKAGE%%/*}" -maxdepth 1 -print 2>/dev/null | head -10
+            exit 1
+          fi
+          LEGACY_DAEMON="vendor/opencode-pty-${PTY_VERSION}-android-aarch64"
+          # Old daemons live in the vendors release now: fetch when archived, and
+          # fall back to upstream musl on exit 3 (unavailable) or 5 (version
+          # never archived, the normal case for new upstream versions).
+          rc=0
+          bash scripts/fetch-vendors.sh "opencode-pty-${PTY_VERSION}-android-aarch64" || rc=$?
+          [ "$rc" -eq 0 ] || [ "$rc" -eq 3 ] || [ "$rc" -eq 5 ] || exit "$rc"
+          if [ -f "$LEGACY_DAEMON" ]; then
+            cp -v "$LEGACY_DAEMON" "$PTY_PKG/bin/opencode-pty"
+            chmod 755 "$PTY_PKG/bin/opencode-pty"
+            echo "embedded vendored android daemon ${PTY_VERSION}"
+          else
+            echo "embedding upstream ${PTY_MUSL}@${PTY_VERSION} daemon as-is"
+          fi
+          RUSTPTY_DST=$(ls upstream/node_modules/.bun/bun-pty@*/node_modules/bun-pty/rust-pty/target/release/librust_pty_arm64.so 2>/dev/null || \
+            ls upstream/node_modules/bun-pty/rust-pty/target/release/librust_pty_arm64.so)
+          if [ -z "$RUSTPTY_DST" ]; then
+            echo "missing librust_pty_arm64.so" >&2
+            find upstream/node_modules -name 'librust_pty_arm64.so' 2>/dev/null | head -5
+            exit 1
+          fi
+          cp -v out/librust_pty_arm64.so "$RUSTPTY_DST"
+          bash scripts/check-elf.sh --no-glibc "$RUSTPTY_DST"
+
+      - name: Build CLI (android)
+        # --skip-install: embed deps were fetched verbatim in the step above.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          export PATH="$HOME/.bun/bin:$PATH"
+          export BUN_COMPILE_RELEASE OPENCODE_VERSION OPENCODE_CHANNEL
+          cd upstream/packages/cli || exit
+          OPENCODE_TARGET=linux-arm64-android bun run script/build.ts --skip-install --skip-web-ui --outdir="$GITHUB_WORKSPACE/dist/cli"
+          ls -lh "$GITHUB_WORKSPACE/dist/cli/cli-linux-arm64-android/bin/opencode"
+
+      - name: Free disk (node_modules, caches, archives)
+        # Both builds are done; node_modules + bun/zig/cargo caches are GBs we no
+        # longer need, and the 166M binary gets staged 3x during packaging.
+        run: |
+          df -h / /tmp
+          rm -rf upstream/node_modules upstream/.git dist/cli/.bun \
+            /tmp/zig.tar.xz /tmp/ndk.zip ~/.bun/install/cache ~/.cache/zig \
+            work/bun-pty-*/rust-pty/target ~/.cargo/registry/cache
+          df -h / /tmp
+
+      - name: Package (zip, deb, pacman)
+        env:
+          UPSTREAM_TAG: ${{ inputs.upstream_tag }}
+          VERSION_SUFFIX: ${{ inputs.version_suffix }}
+        run: bash scripts/package.sh
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ inputs.release_tag }}
+          path: out/*
+
+      - name: Create release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ inputs.release_tag }}
+          name: ${{ inputs.release_name }}
+          make_latest: true
+          body: |
+            Pure Android/aarch64 build of upstream OpenCode `${{ inputs.upstream_tag }}`, package revision `${{ inputs.version_suffix }}`.
+            Installs as `opencode2`; the installer links `opencode` → `opencode2` (v2 becomes default).
+            Built from https://github.com/anomalyco/opencode (see `docs/REPORT.md`).
+          files: |
+            out/*.zip
+            out/*.deb
+            out/*.pkg.tar.xz
+            out/SHA256SUMS
+
+      - name: Trigger APT repo publish
+        # Releases created with GITHUB_TOKEN never fire downstream
+        # `release: published` events, so publish the repo explicitly.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: gh workflow run apt-repo.yml --ref master -f tag="$RELEASE_TAG"

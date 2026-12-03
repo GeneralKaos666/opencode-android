@@ -131,8 +131,13 @@ socket root at `$TMPDIR`. No daemon cross-compile happens anymore, and
 
 ## 5. Maintenance
 
-`.github/workflows/build-daily.yml` runs four times daily at 00:00, 06:00, 12:00 & 18:00 UTC (plus manual):
-resolve latest `v2.*` → skip if release exists → pin host Bun from upstream
+`.github/workflows/build-daily.yml` is the scheduler for both builds. The CLI runs four
+times daily at 00:00, 06:00, 12:00 & 18:00 UTC (plus manual) and the Rune GUI at
+01:00, 07:00, 13:00 & 19:00 UTC. Each target is skipped when its release exists; a
+manual dispatch replaces it only with `force` checked. The builds themselves are the
+reusable `build-cli.yml` and `build-rune.yml` workflows.
+
+CLI pipeline: resolve latest `v2.*` → skip if release exists → pin host Bun from upstream
 `packageManager` + pty/bun-pty versions from `packages/core/package.json` →
 verify Bun android base exists → clone/patch/install → patch loader →
 build lib (Zig 0.16 + NDK r28) + build librust_pty (cargo + NDK r28) → verify bionic
