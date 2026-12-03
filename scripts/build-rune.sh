@@ -81,6 +81,14 @@ echo "==> cargo build ($TARGET, $PROFILE)"
 BIN="${CARGO_TARGET_DIR:-$WORK/target/rune}/$TARGET/$PROFILE/opencode-desktop"
 test -x "$BIN" || { echo "missing built binary: $BIN" >&2; exit 1; }
 
+# A binary with winit's NativeActivity backend panics at startup outside an Android app:
+# "An `AndroidApp` as passed to android_main() is required to create an `EventLoop` on Android".
+# That happens when `winit/x11` is off; the Rune `android-x11` feature must enable it.
+if grep -a -q 'as passed to android_main()' "$BIN"; then
+    echo "built binary has winit's NativeActivity backend, not X11 (check rune's android-x11 feature)" >&2
+    exit 1
+fi
+
 mkdir -p "$OUT/rune"
 cp -f "$BIN" "$OUT/rune/opencode-desktop"
 chmod 755 "$OUT/rune/opencode-desktop"

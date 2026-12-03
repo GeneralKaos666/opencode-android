@@ -2,13 +2,15 @@ diff --git a/crates/rune/Cargo.toml b/crates/rune/Cargo.toml
 index b94d58d..51774e2 100644
 --- a/crates/rune/Cargo.toml
 +++ b/crates/rune/Cargo.toml
-@@ -7,6 +7,9 @@ description = "GPU-rendered Rust UI framework (wgpu, winit) with keyed element t
+@@ -7,6 +7,11 @@ description = "GPU-rendered Rust UI framework (wgpu, winit) with keyed element t
  autotests = false
  
  [features]
 +# Patch (opencode-rune): use winit's X11 backend on `target_os = "android"` (Termux + termux-x11)
-+# instead of the NativeActivity host. Implies `winit/x11`, which Rune enables by default.
-+android-x11 = ["dep:arboard"]
++# instead of the NativeActivity host. The app builds Rune with `default-features = false`, so
++# `winit/x11` must be named here; otherwise winit compiles its NativeActivity backend and
++# `EventLoop::new` panics at startup.
++android-x11 = ["dep:arboard", "winit/x11"]
  default = ["accessibility", "dbus", "embedded-fonts", "hunspell", "metal-backend", "ogg-audio", "png", "svg", "wayland-csd-title", "x11", "rune-gpu/default", "rune-image/default", "rune-media/default", "rune-text/default"]
  # Bundle Inter (Regular, Medium, SemiBold; on web also IBM Plex Mono) as the fonts text falls back
  # to when the app registers none. Disable when AppSpec::fonts supplies the app's own fonts to omit
