@@ -183,8 +183,8 @@ launcher.
 
 Rune releases use tags like `rune-v<version>-android-r<rev>`. The
 [`build-daily.yml`](.github/workflows/build-daily.yml) scheduler checks
-the latest `anomalyco/opencode-rune` tag four times a day (01:00, 07:00,
-13:00 and 19:00 UTC) and on `workflow_dispatch`, then calls the reusable
+the latest `anomalyco/opencode-rune` tag four times a day (00:00, 06:00,
+12:00 and 18:00 UTC, same checks as the CLI) and on `workflow_dispatch`, then calls the reusable
 [`build-rune.yml`](.github/workflows/build-rune.yml) only when that release
 is missing or a manual force rebuild is requested.
 It takes the framework rev from that tag's `Cargo.toml`, so both sources

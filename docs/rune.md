@@ -87,8 +87,8 @@ there. A Plasma *desktop* icon is a separate thing: the desktop view shows the c
 
 ## CI
 
-`.github/workflows/build-daily.yml` schedules this build four times a day (01:00, 07:00,
-13:00 and 19:00 UTC). It resolves the newest upstream tag, skips when that release already exists,
+`.github/workflows/build-daily.yml` schedules this build four times a day (00:00, 06:00,
+12:00 and 18:00 UTC, same checks as the CLI). It resolves the newest upstream tag, skips when that release already exists,
 and otherwise calls the reusable `.github/workflows/build-rune.yml` to build, package, create
 `rune-v<version>-android-r<rev>`, and dispatch `apt-repo.yml`. The release is created with
 `--latest=false`, so the newest `opencode2` release stays GitHub's Latest release. A manual

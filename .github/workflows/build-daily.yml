@@ -1,16 +1,16 @@
 name: build-opencode-android
 
 # Scheduler for both Termux/Android builds:
-#   * CLI (`opencode2`, upstream anomalyco/opencode): 00:00, 06:00, 12:00 & 18:00 UTC
-#   * GUI (OpenCode Rune, upstream anomalyco/opencode-rune): 01:00, 07:00, 13:00 & 19:00 UTC
+#   * CLI (`opencode2`, upstream anomalyco/opencode)
+#   * GUI (OpenCode Rune, upstream anomalyco/opencode-rune)
 #
-# Resolving versions and release state happens once here, so a build job is
-# skipped entirely when its release already exists. The builds themselves live
-# in the reusable workflows build-cli.yml and build-rune.yml.
+# Both are checked four times a day at the same times (00:00, 06:00, 12:00 &
+# 18:00 UTC). Resolving versions and release state happens once here, so a
+# build job is skipped entirely when its release already exists. The builds
+# themselves live in the reusable workflows build-cli.yml and build-rune.yml.
 on:
   schedule:
-    - cron: '0 0,6,12,18 * * *' # CLI
-    - cron: '0 1,7,13,19 * * *' # OpenCode Rune
+    - cron: '0 0,6,12,18 * * *'
   workflow_dispatch:
     inputs:
       target:
@@ -90,7 +90,6 @@ jobs:
           # `gh release view` work without one.
           GH_REPO: ${{ github.repository }}
           EVENT: ${{ github.event_name }}
-          SCHEDULE: ${{ github.event.schedule }}
           INPUT_TARGET: ${{ inputs.target }}
           INPUT_TAG: ${{ inputs.upstream_tag }}
           INPUT_RUNE_TAG: ${{ inputs.opencode_rune_tag }}
@@ -100,13 +99,7 @@ jobs:
           set -euo pipefail
 
           case "$EVENT" in
-            schedule)
-              case "$SCHEDULE" in
-                '0 1,7,13,19 * * *') TARGET=rune ;;
-                '0 0,6,12,18 * * *') TARGET=cli ;;
-                *) echo "unexpected schedule: $SCHEDULE" >&2; exit 1 ;;
-              esac
-              ;;
+            schedule) TARGET=all ;;
             workflow_dispatch) TARGET="${INPUT_TARGET:-all}" ;;
             *) echo "unsupported event: $EVENT" >&2; exit 1 ;;
           esac
