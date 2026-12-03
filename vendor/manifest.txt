@@ -6,6 +6,7 @@ b4b94fddc6c34922b5a4dd6a958d03e7aff11ecd204b5d54f2df0eb4e5e44c21  libopentui-0.7
 e8184e0e17a5eac29277a92f2d2526279ad2309a4a3297580bed52da27f6cacb  libopentui-0.8.0-android-aarch64.so
 5f386cff97583db5c32267f27e781c24afcbde83d603e76684852f0200a8c31d  libopentui-0.8.1-android-aarch64.so
 b8124b58a4d941a53181f8ce147c83b111877774f4b391dc35916397108a15de  libopentui-0.8.4-android-aarch64.so
+94945f0cc84bdb6b642dc6f96a458cfb26e80bc96bf7a8c4be435648da767ad2  libopentui-0.9.12-android-aarch64.so
 359f79d76d89525acc08e641b922d5f50088a398e8f7b0b713d3d2b754e5a252  libopentui-0.9.4-android-aarch64.so
 6262c508959f5df8ca0879edf751b7c824e0a56e4b1e6311e3267402ce88bbec  libopentui-0.9.9-android-aarch64.so
 5d3f76ef14e16279b4aa52d7405c1161e15af4fadbad5203d536ff27427ffbb9  librust_pty-0.4.11-android-aarch64.so
