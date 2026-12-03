@@ -1,27 +1,26 @@
 diff --git a/Cargo.toml b/Cargo.toml
-index bcab422..16e4627 100644
+index a25f4b8..5eccfc1 100644
 --- a/Cargo.toml
 +++ b/Cargo.toml
 @@ -76,19 +76,19 @@ license = "MIT"
  # Rune's default features less two the app doesn't use: `embedded-fonts` (the app registers its own
  # faces, so Rune's bundled Inter was 1.25 MB nobody drew with) and `ogg-audio` (Ogg and Opus audio
  # for macOS video, which apps/desktop turns on for macOS alone).
--rune = { git = "https://github.com/anomalyco/rune", rev = "fde24b22430e2e895693c9f23e1095456ded2468", default-features = false, features = ["accessibility", "dbus", "metal-backend", "svg", "x11"] }
--rune-kit = { git = "https://github.com/anomalyco/rune", rev = "fde24b22430e2e895693c9f23e1095456ded2468" }
--rune-luau = { git = "https://github.com/anomalyco/rune", rev = "fde24b22430e2e895693c9f23e1095456ded2468" }
--rune-mermaid = { git = "https://github.com/anomalyco/rune", rev = "fde24b22430e2e895693c9f23e1095456ded2468" }
--rune-theme-opencode = { git = "https://github.com/anomalyco/rune", rev = "fde24b22430e2e895693c9f23e1095456ded2468" }
--rune-fx = { git = "https://github.com/anomalyco/rune", rev = "fde24b22430e2e895693c9f23e1095456ded2468" }
--rune-i18n = { git = "https://github.com/anomalyco/rune", rev = "fde24b22430e2e895693c9f23e1095456ded2468" }
--procwatch = { git = "https://github.com/anomalyco/rune", rev = "fde24b22430e2e895693c9f23e1095456ded2468" }
--rune-knobs = { git = "https://github.com/anomalyco/rune", rev = "fde24b22430e2e895693c9f23e1095456ded2468" }
--rune-mac = { git = "https://github.com/anomalyco/rune", rev = "fde24b22430e2e895693c9f23e1095456ded2468" }
--rune-notify = { git = "https://github.com/anomalyco/rune", rev = "fde24b22430e2e895693c9f23e1095456ded2468" }
--rune-perf = { git = "https://github.com/anomalyco/rune", rev = "fde24b22430e2e895693c9f23e1095456ded2468" }
--rune-register = { git = "https://github.com/anomalyco/rune", rev = "fde24b22430e2e895693c9f23e1095456ded2468" }
+-rune = { git = "https://github.com/anomalyco/rune", rev = "db60aabee07a81cf388500394b7ba930c1611ea2", default-features = false, features = ["accessibility", "dbus", "metal-backend", "svg", "x11"] }
+-rune-kit = { git = "https://github.com/anomalyco/rune", rev = "db60aabee07a81cf388500394b7ba930c1611ea2" }
+-rune-mermaid = { git = "https://github.com/anomalyco/rune", rev = "db60aabee07a81cf388500394b7ba930c1611ea2" }
+-rune-theme-opencode = { git = "https://github.com/anomalyco/rune", rev = "db60aabee07a81cf388500394b7ba930c1611ea2" }
+-rune-fx = { git = "https://github.com/anomalyco/rune", rev = "db60aabee07a81cf388500394b7ba930c1611ea2" }
+-rune-i18n = { git = "https://github.com/anomalyco/rune", rev = "db60aabee07a81cf388500394b7ba930c1611ea2" }
+-procwatch = { git = "https://github.com/anomalyco/rune", rev = "db60aabee07a81cf388500394b7ba930c1611ea2" }
+-rune-knobs = { git = "https://github.com/anomalyco/rune", rev = "db60aabee07a81cf388500394b7ba930c1611ea2" }
+-rune-mac = { git = "https://github.com/anomalyco/rune", rev = "db60aabee07a81cf388500394b7ba930c1611ea2" }
+-rune-notify = { git = "https://github.com/anomalyco/rune", rev = "db60aabee07a81cf388500394b7ba930c1611ea2" }
+-rune-perf = { git = "https://github.com/anomalyco/rune", rev = "db60aabee07a81cf388500394b7ba930c1611ea2" }
+-rune-register = { git = "https://github.com/anomalyco/rune", rev = "db60aabee07a81cf388500394b7ba930c1611ea2" }
+-rune-psychoscript = { git = "https://github.com/anomalyco/rune", rev = "db60aabee07a81cf388500394b7ba930c1611ea2" }
 +rune = { path = "../rune/crates/rune", default-features = false, features = ["accessibility", "android-x11", "dbus", "metal-backend", "svg"] }
 +rune-kit = { path = "../rune/crates/rune-kit" }
-+rune-luau = { path = "../rune/crates/rune-luau" }
 +rune-mermaid = { path = "../rune/crates/rune-mermaid" }
 +rune-theme-opencode = { path = "../rune/themes/opencode" }
 +rune-fx = { path = "../rune/crates/rune-fx" }
@@ -32,10 +31,11 @@ index bcab422..16e4627 100644
 +rune-notify = { path = "../rune/crates/rune-notify" }
 +rune-perf = { path = "../rune/crates/rune-perf" }
 +rune-register = { path = "../rune/crates/rune-register" }
++rune-psychoscript = { path = "../rune/crates/rune-psychoscript" }
  base64 = "0.22"
- mlua = { git = "https://github.com/mlua-rs/mlua", rev = "a0ad4535fc72ba89967a931c5be57b162b5f0f3f", features = ["luau"] }
  polling = "3.11"
-@@ -99,6 +99,8 @@ ureq = { version = "3.4", default-features = false }
+ # Objects keep their keys in the order they arrive, as JavaScript's do: a tool's arguments list as
+@@ -98,6 +98,8 @@ ureq = { version = "3.4", default-features = false }
  url = "2"
  
  [patch.crates-io]
@@ -44,51 +44,51 @@ index bcab422..16e4627 100644
  # mimalloc with small pages committed on demand too and Linux THP disabled per-VMA via MADV_NOHUGEPAGE
  # (`vendor/libmimalloc-sys.patch`): ~11 MB less on Windows Home, ~46 MB less anon RSS on Linux THP=always
  # distros (Fedora, Debian) without inheriting PR_SET_THP_DISABLE into child shells. Keep the version equal
-@@ -107,31 +109,31 @@ libmimalloc-sys = { path = "vendor/libmimalloc-sys" }
+@@ -106,31 +108,31 @@ libmimalloc-sys = { path = "vendor/libmimalloc-sys" }
  # Rune's wgpu-hal (wgpu-hal as published plus `dx12::Instance::expose_adapter`, partial presents, and
  # removed-device fence handling, `vendor/wgpu-hal` in the Rune repo), at the Rune rev pinned above.
  # Keep the rev equal to the `rune` rev.
--wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "fde24b22430e2e895693c9f23e1095456ded2468" }
+-wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "db60aabee07a81cf388500394b7ba930c1611ea2" }
 +wgpu-hal = { path = "../rune/vendor/wgpu-hal" }
  # Rune's winit (winit 0.30 as published plus `vendor/winit.patch`: a new Windows window isn't added again
  # to the taskbar it's already on, which cost CoInitializeEx and a TaskbarList COM object on the UI
  # thread before the first frame, and Wayland `content_corner_radius`). Keep the rev equal to the `rune` rev.
--winit = { git = "https://github.com/anomalyco/rune", rev = "fde24b22430e2e895693c9f23e1095456ded2468" }
+-winit = { git = "https://github.com/anomalyco/rune", rev = "db60aabee07a81cf388500394b7ba930c1611ea2" }
 +winit = { path = "../rune/vendor/winit" }
  # Rune's sctk-adwaita (as published plus `vendor/sctk-adwaita.patch`: rounded bottom corners on Wayland
  # client-side frames and `AdwaitaFrame::content_corner_radius`). Keep the rev equal to the `rune` rev.
--sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "fde24b22430e2e895693c9f23e1095456ded2468" }
+-sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "db60aabee07a81cf388500394b7ba930c1611ea2" }
 +sctk-adwaita = { path = "../rune/vendor/sctk-adwaita" }
  # Rune's accesskit_windows (0.35.2 as published plus `vendor/accesskit_windows.patch`: headings and
  # landmarks reach UI Automation; a field past 64 KiB keeps its text pattern). At the same rev as `rune`.
--accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "fde24b22430e2e895693c9f23e1095456ded2468" }
+-accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "db60aabee07a81cf388500394b7ba930c1611ea2" }
 +accesskit_windows = { path = "../rune/vendor/accesskit_windows" }
  # Rune's accesskit_macos (0.27.2 as published plus `vendor/accesskit_macos.patch`: headings reach
  # VoiceOver as AppKit's AXHeading with their level; a field past 64 KiB keeps its line ranges). At the same
  # rev as `rune`.
--accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "fde24b22430e2e895693c9f23e1095456ded2468" }
+-accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "db60aabee07a81cf388500394b7ba930c1611ea2" }
 +accesskit_macos = { path = "../rune/vendor/accesskit_macos" }
  # Rune's parley_engine (0.12.0 as published plus `vendor/parley_engine.patch`: UAX #9 rule L1 at a
  # paragraph's end, so Unicode's BidiTest.txt passes whole; segmenters and font metrics made once,
  # not for every text and run). Keep the rev equal to the `rune` rev.
--parley_engine = { git = "https://github.com/anomalyco/rune", rev = "fde24b22430e2e895693c9f23e1095456ded2468" }
+-parley_engine = { git = "https://github.com/anomalyco/rune", rev = "db60aabee07a81cf388500394b7ba930c1611ea2" }
 +parley_engine = { path = "../rune/vendor/parley_engine" }
  # Rune's naga (30.0.1 as published plus `vendor/naga.patch`: constant-folding an expression to an earlier
  # handle neither stretches nor inverts an `Emit` range, gfx-rs/wgpu#7793; rune#1815). Keep the rev equal to the `rune` rev.
--naga = { git = "https://github.com/anomalyco/rune", rev = "fde24b22430e2e895693c9f23e1095456ded2468" }
+-naga = { git = "https://github.com/anomalyco/rune", rev = "db60aabee07a81cf388500394b7ba930c1611ea2" }
 +naga = { path = "../rune/vendor/naga" }
  # Rune's accesskit_atspi_common (0.21.1 as published plus `vendor/accesskit_atspi_common.patch`: item roles read their
  # own `size_of_set`; rune#1819). Keep the rev equal to the `rune` rev.
--accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "fde24b22430e2e895693c9f23e1095456ded2468" }
+-accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "db60aabee07a81cf388500394b7ba930c1611ea2" }
 +accesskit_atspi_common = { path = "../rune/vendor/accesskit_atspi_common" }
  
  # Keep dependencies lean in dev (opt-level = 1 cuts cold build time, RAM, and target/ size
  # across Windows/macOS/Linux), while keeping full -O3 on the small set of CPU-hot crates
 diff --git a/apps/desktop/Cargo.toml b/apps/desktop/Cargo.toml
-index e207781..8f03849 100644
+index 0960e9a..7bcc2ed 100644
 --- a/apps/desktop/Cargo.toml
 +++ b/apps/desktop/Cargo.toml
-@@ -147,6 +147,12 @@ sha2 = { version = "0.10", features = ["asm"] }
+@@ -146,6 +146,12 @@ sha2 = { version = "0.10", features = ["asm"] }
  browser-pane = { path = "../../crates/browser-pane", features = ["engine"] }
  libc = "0.2"
  
@@ -284,7 +284,7 @@ index 5c88c20..d19b477 100644
              EngineStatus::Downloading { .. } | EngineStatus::Verifying | EngineStatus::Paused(_) => self.prefetch.start(Mode::Urgent, &self.shared, self.message_waker()),
              _ => self.connect(Start::ForPage),
 diff --git a/crates/opencode-kit/src/local_service.rs b/crates/opencode-kit/src/local_service.rs
-index 6e80269..b6c2a40 100644
+index 7753d35..7d1440a 100644
 --- a/crates/opencode-kit/src/local_service.rs
 +++ b/crates/opencode-kit/src/local_service.rs
 @@ -55,8 +55,15 @@ fn candidate_paths(var: impl Fn(&str) -> Option<OsString>) -> Vec<PathBuf> {

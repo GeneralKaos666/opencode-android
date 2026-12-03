@@ -1,5 +1,5 @@
 diff --git a/crates/rune/Cargo.toml b/crates/rune/Cargo.toml
-index b94d58d..51774e2 100644
+index bf7e43b..8ef6398 100644
 --- a/crates/rune/Cargo.toml
 +++ b/crates/rune/Cargo.toml
 @@ -7,6 +7,11 @@ description = "GPU-rendered Rust UI framework (wgpu, winit) with keyed element t
@@ -11,10 +11,10 @@ index b94d58d..51774e2 100644
 +# `winit/x11` must be named here; otherwise winit compiles its NativeActivity backend and
 +# `EventLoop::new` panics at startup.
 +android-x11 = ["dep:arboard", "winit/x11"]
- default = ["accessibility", "dbus", "embedded-fonts", "hunspell", "metal-backend", "ogg-audio", "png", "svg", "wayland-csd-title", "x11", "rune-gpu/default", "rune-image/default", "rune-media/default", "rune-text/default"]
+ default = ["accessibility", "dbus", "embedded-fonts", "hunspell", "metal-backend", "ogg-audio", "png", "svg", "wayland-csd-title", "web-video", "x11", "rune-gpu/default", "rune-image/default", "rune-media/default", "rune-text/default"]
  # Bundle Inter (Regular, Medium, SemiBold; on web also IBM Plex Mono) as the fonts text falls back
  # to when the app registers none. Disable when AppSpec::fonts supplies the app's own fonts to omit
-@@ -188,6 +191,12 @@ features = ["image-data"]
+@@ -194,6 +199,12 @@ features = ["image-data"]
  arboard = { version = "3.6", default-features = false, features = ["wayland-data-control", "image-data"], optional = true }
  wl-clipboard-rs = "0.9"
  
@@ -28,10 +28,10 @@ index b94d58d..51774e2 100644
  image = { workspace = true, features = ["png"], optional = true }
  png = { workspace = true, optional = true }
 diff --git a/crates/rune/src/app/run.rs b/crates/rune/src/app/run.rs
-index 80b1d30..643a382 100644
+index e915cfd..a0e7486 100644
 --- a/crates/rune/src/app/run.rs
 +++ b/crates/rune/src/app/run.rs
-@@ -49,11 +49,11 @@ impl<S: 'static> App<S> {
+@@ -49,7 +49,7 @@ impl<S: 'static> App<S> {
      pub fn run(self) {
          #[cfg(target_arch = "wasm32")]
          crate::tooling::started(self.try_run());
@@ -40,12 +40,16 @@ index 80b1d30..643a382 100644
          if let Err(err) = self.try_run() {
              eprintln!("rune: android host failed to start: {err}");
          }
--        #[cfg(all(not(target_arch = "wasm32"), not(target_os = "android")))]
-+        #[cfg(all(not(target_arch = "wasm32"), any(not(target_os = "android"), feature = "android-x11")))]
+@@ -57,7 +57,7 @@ impl<S: 'static> App<S> {
+         if let Err(err) = self.try_run() {
+             eprintln!("rune: iOS host failed to start: {err}");
+         }
+-        #[cfg(all(not(target_arch = "wasm32"), not(target_os = "android"), not(target_os = "ios")))]
++        #[cfg(all(not(target_arch = "wasm32"), not(target_os = "ios"), any(not(target_os = "android"), feature = "android-x11")))]
          crate::tooling::finish_start(self.try_run_start());
      }
  
-@@ -67,17 +67,17 @@ impl<S: 'static> App<S> {
+@@ -71,7 +71,7 @@ impl<S: 'static> App<S> {
          crate::platform::web::run(self)
      }
  
@@ -54,20 +58,23 @@ index 80b1d30..643a382 100644
      pub fn try_run(self) -> Result<(), String> {
          crate::platform::android::run(self)
      }
+@@ -81,12 +81,12 @@ impl<S: 'static> App<S> {
+         crate::platform::ios::run(self)
+     }
  
--    #[cfg(all(not(target_arch = "wasm32"), not(target_os = "android")))]
-+    #[cfg(all(not(target_arch = "wasm32"), any(not(target_os = "android"), feature = "android-x11")))]
+-    #[cfg(all(not(target_arch = "wasm32"), not(target_os = "android"), not(target_os = "ios")))]
++    #[cfg(all(not(target_arch = "wasm32"), not(target_os = "ios"), any(not(target_os = "android"), feature = "android-x11")))]
      pub fn try_run(self) -> Result<(), String> {
          self.try_run_start().map_err(crate::tooling::StartError::message)
      }
  
--    #[cfg(all(not(target_arch = "wasm32"), not(target_os = "android")))]
-+    #[cfg(all(not(target_arch = "wasm32"), any(not(target_os = "android"), feature = "android-x11")))]
+-    #[cfg(all(not(target_arch = "wasm32"), not(target_os = "android"), not(target_os = "ios")))]
++    #[cfg(all(not(target_arch = "wasm32"), not(target_os = "ios"), any(not(target_os = "android"), feature = "android-x11")))]
      fn try_run_start(mut self) -> Result<(), crate::tooling::StartError> {
          // Windows' word dictionaries start loading now, on their own thread (`rune_text::segmenter`).
          #[cfg(all(target_os = "windows", not(feature = "segmenter-dictionaries")))]
 diff --git a/crates/rune/src/clipboard.rs b/crates/rune/src/clipboard.rs
-index 1d2d08a..bde9e0c 100644
+index 388125d..16c1171 100644
 --- a/crates/rune/src/clipboard.rs
 +++ b/crates/rune/src/clipboard.rs
 @@ -21,7 +21,7 @@ use crate::machine::Seq;
@@ -79,7 +86,7 @@ index 1d2d08a..bde9e0c 100644
  mod android;
  #[cfg(test)]
  mod android_tests;
-@@ -89,7 +89,7 @@ pub struct ClipboardWrite {
+@@ -120,7 +120,7 @@ pub struct ClipboardWrite {
      image: Option<PendingImage>,
      /// Straight-alpha sRGB RGBA8 retained beside the encoded PNG so Windows (`CF_DIBV5`) and
      /// Linux (`arboard`) write without decoding the PNG back to pixels.
@@ -88,7 +95,7 @@ index 1d2d08a..bde9e0c 100644
      encoded_rgba: Option<(u32, u32, Arc<[u8]>)>,
      stamp: Option<WriteStamp>,
      copy_image_id: Option<u64>,
-@@ -102,7 +102,7 @@ impl ClipboardWrite {
+@@ -134,7 +134,7 @@ impl ClipboardWrite {
              clear_after: None,
              secret: None,
              image: None,
@@ -97,7 +104,7 @@ index 1d2d08a..bde9e0c 100644
              encoded_rgba: None,
              stamp: None,
              copy_image_id: None,
-@@ -179,7 +179,7 @@ impl ClipboardWrite {
+@@ -220,7 +220,7 @@ impl ClipboardWrite {
              .ok_or_else(|| CopyImageError::Failed("failed to encode PNG".into()))?;
          if png_bytes.len() > MAX_IMAGE_BYTES { return Err(CopyImageError::TooLarge); }
          let png = ClipboardImage::from_png(png_bytes).ok_or(CopyImageError::TooLarge)?;
@@ -106,7 +113,7 @@ index 1d2d08a..bde9e0c 100644
          { self.encoded_rgba = Some((w, h, Arc::from(rgba))); }
          self.content = std::mem::take(&mut self.content).with_image(png);
          Ok(())
-@@ -192,7 +192,7 @@ impl ClipboardWrite {
+@@ -234,7 +234,7 @@ impl ClipboardWrite {
              clear_after: Some(clear_after),
              secret: Some(Arc::new(Unwritten(slot.clone()))),
              image: None,
@@ -116,10 +123,10 @@ index 1d2d08a..bde9e0c 100644
              stamp: None,
              copy_image_id: None,
 diff --git a/crates/rune/src/clipboard/content.rs b/crates/rune/src/clipboard/content.rs
-index 929ce57..841dbb0 100644
+index 80162da..f095a07 100644
 --- a/crates/rune/src/clipboard/content.rs
 +++ b/crates/rune/src/clipboard/content.rs
-@@ -190,7 +190,7 @@ impl ClipboardImage {
+@@ -226,7 +226,7 @@ impl ClipboardImage {
          Self::from_png(crate::drag_out::encode_png(width, height, rgba)?)
      }
      /// Decodes the PNG to 8-bit RGBA, for clipboards that take pixels.
@@ -129,20 +136,28 @@ index 929ce57..841dbb0 100644
          crate::image::png_rgba8(&self.png).ok()
      }
 diff --git a/crates/rune/src/clipboard/native.rs b/crates/rune/src/clipboard/native.rs
-index 4b4e969..530ce08 100644
+index b47914b..637fefd 100644
 --- a/crates/rune/src/clipboard/native.rs
 +++ b/crates/rune/src/clipboard/native.rs
-@@ -59,7 +59,7 @@ impl Worker {
-         if completed.recv_timeout(Duration::from_millis(250)).is_ok() { handle.join().ok(); }
+@@ -324,14 +324,14 @@ impl Backend for LinuxBoard {
      }
  }
+ 
 -#[cfg(not(any(target_os = "ios", target_os = "android")))]
 +#[cfg(all(not(target_os = "ios"), any(not(target_os = "android"), feature = "android-x11")))]
  fn worker_handle() -> &'static Worker {
      if cfg!(test) {
          panic!("unit test reached the OS clipboard; install a test clipboard (`rt.use_clipboard` or `Client::use_memory`)");
-@@ -76,7 +76,7 @@ fn worker_handle() -> &'static Worker {
-     WORKER.get_or_init(|| Worker::spawn(|| None::<Board>))
+     }
+     #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
+     let open = LinuxBoard::open;
+-    #[cfg(any(target_os = "macos", target_os = "windows"))]
++    #[cfg(any(target_os = "macos", target_os = "windows", all(target_os = "android", feature = "android-x11")))]
+     let open = || arboard::Clipboard::new().ok();
+     WORKER.get_or_init(|| Worker::spawn(open))
+ }
+@@ -341,7 +341,7 @@ fn worker_handle() -> &'static Worker {
+     WORKER.get_or_init(|| Worker::spawn(ios::open))
  }
  
 -#[cfg(target_os = "android")]
@@ -150,7 +165,7 @@ index 4b4e969..530ce08 100644
  fn worker_handle() -> &'static Worker {
      WORKER.get_or_init(|| Worker::spawn(android::open))
  }
-@@ -96,7 +96,7 @@ pub(super) fn shutdown() {
+@@ -361,7 +361,7 @@ pub(super) fn shutdown() {
      if let Some(worker) = WORKER.get() { worker.stop(); }
  }
  
@@ -158,8 +173,8 @@ index 4b4e969..530ce08 100644
 +#[cfg(all(not(target_os = "ios"), any(not(target_os = "android"), feature = "android-x11"), not(wayland_only)))]
  impl Backend for arboard::Clipboard {
      fn write(&mut self, copy: &ClipboardWrite) -> Result<(), String> { write(self, copy) }
-     fn text(&mut self) -> Option<Zeroizing<String>> { self.get_text().ok().map(Zeroizing::new) }
-@@ -114,10 +114,10 @@ impl Backend for arboard::Clipboard {
+     fn write_offer(&mut self, offer: &ClipboardOffer, secret: bool) -> Result<(), String> {
+@@ -397,10 +397,10 @@ impl Backend for arboard::Clipboard {
          let html = windows_read_html().or_else(|| self.get().html().ok()).filter(|h| !h.is_empty() && h.len() <= html::MAX_RICH_BYTES);
          #[cfg(not(target_os = "windows"))]
          let html = self.get().html().ok().filter(|h| !h.is_empty() && h.len() <= html::MAX_RICH_BYTES);
@@ -172,7 +187,7 @@ index 4b4e969..530ce08 100644
          let image: Option<ClipboardImage> = None;
          let files = if all { self.get().file_list().unwrap_or_default() } else { Vec::new() };
          if text.is_none() && html.is_none() && image.is_none() && files.is_empty() { return None; }
-@@ -162,7 +162,7 @@ fn run_worker<B: Backend>(recv: mpsc::Receiver<Request>, mut open: impl FnMut()
+@@ -506,7 +506,7 @@ fn run_worker<B: Backend>(recv: mpsc::Receiver<Request>, mut open: impl FnMut()
      drop(clipboard);
  }
  
@@ -181,7 +196,7 @@ index 4b4e969..530ce08 100644
  fn write(cb: &mut arboard::Clipboard, copy: &ClipboardWrite) -> Result<(), String> {
      let content = &copy.content;
      if copy.clear_after.is_none() && content.is_rich() {
-@@ -179,7 +179,7 @@ fn write(cb: &mut arboard::Clipboard, copy: &ClipboardWrite) -> Result<(), Strin
+@@ -534,7 +534,7 @@ fn write(cb: &mut arboard::Clipboard, copy: &ClipboardWrite) -> Result<(), Strin
  ///
  /// An image write never falls through to `set_text` when pixel extraction fails: returning an
  /// error leaves the existing clipboard contents untouched instead of wiping them with empty text.
@@ -190,7 +205,7 @@ index 4b4e969..530ce08 100644
  pub(super) enum OneForm<'a> {
      Files(&'a [std::path::PathBuf]),
      Image { png: &'a [u8], width: u32, height: u32, rgba: std::borrow::Cow<'a, [u8]> },
-@@ -187,7 +187,7 @@ pub(super) enum OneForm<'a> {
+@@ -542,7 +542,7 @@ pub(super) enum OneForm<'a> {
      Text(&'a str),
  }
  
@@ -199,7 +214,7 @@ index 4b4e969..530ce08 100644
  pub(super) fn prepare_one_form(copy: &ClipboardWrite) -> Result<OneForm<'_>, String> {
      let content = &copy.content;
      if !content.files().is_empty() { return Ok(OneForm::Files(content.files())); }
-@@ -201,7 +201,7 @@ pub(super) fn prepare_one_form(copy: &ClipboardWrite) -> Result<OneForm<'_>, Str
+@@ -556,7 +556,7 @@ pub(super) fn prepare_one_form(copy: &ClipboardWrite) -> Result<OneForm<'_>, Str
      }
  }
  
@@ -208,7 +223,7 @@ index 4b4e969..530ce08 100644
  fn write_one_form(cb: &mut arboard::Clipboard, copy: &ClipboardWrite) -> Result<(), String> {
      let error = |e: arboard::Error| e.to_string();
      match prepare_one_form(copy)? {
-@@ -225,7 +225,7 @@ fn write_one_form(cb: &mut arboard::Clipboard, copy: &ClipboardWrite) -> Result<
+@@ -580,7 +580,7 @@ fn write_one_form(cb: &mut arboard::Clipboard, copy: &ClipboardWrite) -> Result<
  
  /// Returns straight-alpha sRGB RGBA8 for `image`, borrowing the pre-encoded buffer carried by
  /// `ClipboardWrite` when it matches so `Tx::copy_image` skips decoding its freshly encoded PNG.
@@ -217,7 +232,7 @@ index 4b4e969..530ce08 100644
  fn extract_image_rgba<'a>(
      image: &ClipboardImage,
      pre: Option<&'a (u32, u32, Arc<[u8]>)>,
-@@ -366,7 +366,7 @@ fn windows_write_image(png: &[u8], width: u32, height: u32, rgba: &[u8]) -> Resu
+@@ -721,7 +721,7 @@ fn windows_write_image(png: &[u8], width: u32, height: u32, rgba: &[u8]) -> Resu
      }
  }
  
@@ -226,20 +241,20 @@ index 4b4e969..530ce08 100644
  fn write_text(cb: &mut arboard::Clipboard, copy: &ClipboardWrite) -> Result<(), arboard::Error> {
      let text = copy.content.text();
      if copy.clear_after.is_none() { return cb.set_text(text); }
-@@ -397,7 +397,7 @@ pub(super) fn revision() -> Option<u64> {
+@@ -754,7 +754,7 @@ pub(super) fn revision() -> Option<u64> {
      #[cfg(target_os = "windows")]
      // SAFETY: `GetClipboardSequenceNumber` takes no pointers and is safe to call from any thread.
      { return Some(unsafe { windows_sys::Win32::System::DataExchange::GetClipboardSequenceNumber() } as u64); }
 -    #[cfg(target_os = "android")]
 +    #[cfg(all(target_os = "android", not(feature = "android-x11")))]
      { return crate::platform::android::clipboard_revision(); }
-     // Linux and iOS have no portable generation counter; compare the current text.
+     // Linux has no portable generation counter; compare the current text.
      #[allow(unreachable_code)]
 diff --git a/crates/rune/src/lib.rs b/crates/rune/src/lib.rs
-index 8c0e3f6..44e344f 100644
+index f6f4f11..d774893 100644
 --- a/crates/rune/src/lib.rs
 +++ b/crates/rune/src/lib.rs
-@@ -324,7 +324,7 @@ pub use overlay::sizing::ContentSizing;
+@@ -361,7 +361,7 @@ pub use overlay::wayland_layer::WaylandLayer;
  pub use pixels::Pixels;
  pub use platform::accent::SystemAccent;
  pub use platform::accent::system_accent;
@@ -248,7 +263,7 @@ index 8c0e3f6..44e344f 100644
  #[doc(hidden)]
  pub use platform::android as __android;
  pub use platform::app_icon::AppIcon;
-@@ -618,7 +618,7 @@ pub use winit::raw_window_handle;
+@@ -696,7 +696,7 @@ pub use winit::raw_window_handle;
  #[macro_export]
  macro_rules! android_main {
      ($entry:path) => {
@@ -258,10 +273,10 @@ index 8c0e3f6..44e344f 100644
              #[unsafe(no_mangle)]
              pub unsafe extern "system" fn JNI_OnLoad(
 diff --git a/crates/rune/src/open_url.rs b/crates/rune/src/open_url.rs
-index 92473a1..d8e40bd 100644
+index fc0f08e..c98991e 100644
 --- a/crates/rune/src/open_url.rs
 +++ b/crates/rune/src/open_url.rs
-@@ -252,7 +252,7 @@ impl crate::runtime::HostState {
+@@ -253,7 +253,7 @@ impl crate::runtime::HostState {
  
      /// Opens `link` on Unix desktop with an optional Wayland `XDG_ACTIVATION_TOKEN`, or records
      /// it off a live window.
@@ -270,7 +285,7 @@ index 92473a1..d8e40bd 100644
      pub(crate) fn open_link_with_token(&mut self, link: &Link, token: Option<&str>) -> Result<(), OpenUrlError> {
          if !self.open_urls_natively {
              self.push_url_request(link.url.clone());
-@@ -350,17 +350,17 @@ fn open(url: &str) -> Result<(), OpenUrlError> {
+@@ -351,7 +351,7 @@ fn open(url: &str) -> Result<(), OpenUrlError> {
      if result as usize > 32 { Ok(()) } else { Err(OpenUrlError::Failed(format!("ShellExecute returned {}", result as usize))) }
  }
  
@@ -279,6 +294,9 @@ index 92473a1..d8e40bd 100644
  fn open(url: &str) -> Result<(), OpenUrlError> {
      wayland::open_xdg(url, None)
  }
+@@ -361,12 +361,12 @@ fn open(url: &str) -> Result<(), OpenUrlError> {
+     crate::platform::ios::links::open_url(url)
+ }
  
 -#[cfg(target_os = "android")]
 +#[cfg(all(target_os = "android", not(feature = "android-x11")))]
@@ -286,8 +304,8 @@ index 92473a1..d8e40bd 100644
      crate::platform::android::open_url(url).map_err(OpenUrlError::Failed)
  }
  
--#[cfg(not(any(target_arch = "wasm32", target_os = "macos", target_os = "windows", target_os = "android", all(unix, not(any(target_os = "ios", target_os = "android"))))))]
-+#[cfg(not(any(target_arch = "wasm32", target_os = "macos", target_os = "windows", target_os = "android", all(unix, not(any(target_os = "ios"))))))]
+-#[cfg(not(any(target_arch = "wasm32", target_os = "macos", target_os = "ios", target_os = "windows", target_os = "android", all(unix, not(any(target_os = "ios", target_os = "android"))))))]
++#[cfg(not(any(target_arch = "wasm32", target_os = "macos", target_os = "ios", target_os = "windows", target_os = "android", all(unix, not(any(target_os = "ios"))))))]
  fn open(_: &str) -> Result<(), OpenUrlError> { Err(OpenUrlError::Failed("this platform can't open links".into())) }
  
  #[cfg(test)]
@@ -305,7 +323,7 @@ index 688075f..fc9c709 100644
      let mut child = build_xdg_open_command(url, activation_token)
          .spawn()
 diff --git a/crates/rune/src/platform.rs b/crates/rune/src/platform.rs
-index 6a187cc..bec5fb5 100644
+index c714988..0df0813 100644
 --- a/crates/rune/src/platform.rs
 +++ b/crates/rune/src/platform.rs
 @@ -10,7 +10,7 @@ pub(crate) mod desktop_settings;
@@ -318,10 +336,10 @@ index 6a187cc..bec5fb5 100644
  #[cfg(all(test, not(target_os = "android")))]
  pub(crate) mod android;
 diff --git a/crates/rune/src/window/event_loop.rs b/crates/rune/src/window/event_loop.rs
-index 7d9a56c..003ece8 100644
+index d24c8b6..eab8d8a 100644
 --- a/crates/rune/src/window/event_loop.rs
 +++ b/crates/rune/src/window/event_loop.rs
-@@ -22,12 +22,12 @@ pub fn run<S: 'static>(app: App<S>, args: Args) -> Result<(), String> {
+@@ -23,12 +23,12 @@ pub fn run<S: 'static>(app: App<S>, args: Args) -> Result<(), String> {
  }
  
  pub(crate) fn run_windows(factory: Factory, args: Args, options: crate::RunOptions) -> Result<(), String> {
@@ -337,20 +355,20 @@ index 7d9a56c..003ece8 100644
  }
  
 diff --git a/crates/rune/src/window/mod.rs b/crates/rune/src/window/mod.rs
-index 39b939c..ace7c70 100644
+index a7ee1c1..71115c4 100644
 --- a/crates/rune/src/window/mod.rs
 +++ b/crates/rune/src/window/mod.rs
-@@ -109,7 +109,7 @@ pub(crate) use keyboard_dispatch::should_redraw_after_polled_keys;
+@@ -111,7 +111,7 @@ pub(crate) use keyboard_dispatch::should_redraw_after_polled_keys;
  pub(crate) use keyboard_dispatch::step_immediate_input_core;
  pub use pointer_dispatch::PointerDispatch;
  pub use resize_sync::ResizeSync;
 -#[cfg(all(not(target_arch = "wasm32"), not(target_os = "android")))]
 +#[cfg(all(not(target_arch = "wasm32"), any(not(target_os = "android"), feature = "android-x11")))]
+ #[cfg_attr(any(target_os = "android", target_os = "ios"), allow(unused_imports))]
  pub use event_loop::run;
  #[cfg(test)]
- pub(crate) use event_loop::finish_run;
 diff --git a/crates/rune/src/window/spec/erased.rs b/crates/rune/src/window/spec/erased.rs
-index e016f65..fafa847 100644
+index 9decbb1..fdbf76b 100644
 --- a/crates/rune/src/window/spec/erased.rs
 +++ b/crates/rune/src/window/spec/erased.rs
 @@ -20,7 +20,7 @@ pub fn open_window<S: 'static>(spec: WindowSpec<S>) -> crate::WindowHandle {
@@ -362,7 +380,7 @@ index e016f65..fafa847 100644
      crate::platform::android::notify_opened();
      handle
  }
-@@ -82,7 +82,7 @@ impl AnyWindowSpec {
+@@ -97,7 +97,7 @@ impl AnyWindowSpec {
          self.0.start(inherited, cx)
      }
  
@@ -371,16 +389,16 @@ index e016f65..fafa847 100644
      pub(crate) fn into_android_page(self) -> crate::platform::android::stack::PageEntry {
          self.0.into_android_page()
      }
-@@ -111,7 +111,7 @@ trait ErasedWindow {
+@@ -132,7 +132,7 @@ trait ErasedWindow {
      fn has_dev_state(&self) -> bool;
      #[cfg(not(target_arch = "wasm32"))]
      fn start(self: Box<Self>, inherited: crate::tooling::Args, cx: crate::window::Start<'_>) -> Option<Box<dyn crate::window::AnyHost>>;
 -    #[cfg(any(target_os = "android", test))]
 +    #[cfg(any(all(target_os = "android", not(feature = "android-x11")), test))]
      fn into_android_page(self: Box<Self>) -> crate::platform::android::stack::PageEntry;
- }
- 
-@@ -167,7 +167,7 @@ impl<S: 'static> ErasedWindow for Erased<S> {
+     #[cfg(target_arch = "wasm32")]
+     fn into_web_island(self: Box<Self>) -> Result<crate::platform::web::PendingIsland, String>;
+@@ -190,7 +190,7 @@ impl<S: 'static> ErasedWindow for Erased<S> {
          let inherited = secondary_args(self.secondary, &self.spec.key, inherited);
          crate::window::start(self.spec, self.handle, !self.secondary, inherited, cx)
      }
@@ -389,6 +407,15 @@ index e016f65..fafa847 100644
      fn into_android_page(self: Box<Self>) -> crate::platform::android::stack::PageEntry {
          let Erased { spec, handle, secondary } = *self;
          crate::platform::android::stack::PageEntry::from_spec(spec, handle, secondary)
+@@ -260,7 +260,7 @@ impl<S: 'static> ErasedWindow for ErasedShared<S> {
+         let inherited = secondary_args(true, &self.spec.key, inherited);
+         crate::window::start_shared(self.spec, self.shared_state, self.handle, inherited, cx)
+     }
+-    #[cfg(any(target_os = "android", test))]
++    #[cfg(any(all(target_os = "android", not(feature = "android-x11")), test))]
+     fn into_android_page(self: Box<Self>) -> crate::platform::android::stack::PageEntry {
+         let ErasedShared { spec, shared_state, handle } = *self;
+         crate::platform::android::stack::PageEntry::from_shared_spec(spec, shared_state, handle)
 diff --git a/vendor/wgpu-hal/src/vulkan/instance.rs b/vendor/wgpu-hal/src/vulkan/instance.rs
 index cec4173..bfcd7bd 100644
 --- a/vendor/wgpu-hal/src/vulkan/instance.rs
@@ -518,10 +545,10 @@ index 6a4528b..c2ff977 100644
      }
  
 diff --git a/vendor/winit/src/platform_impl/linux/mod.rs b/vendor/winit/src/platform_impl/linux/mod.rs
-index 0369552..91aa715 100644
+index 88d8e56..3c6ce67 100644
 --- a/vendor/winit/src/platform_impl/linux/mod.rs
 +++ b/vendor/winit/src/platform_impl/linux/mod.rs
-@@ -1055,6 +1055,12 @@ fn is_main_thread() -> bool {
+@@ -1063,6 +1063,12 @@ fn is_main_thread() -> bool {
      rustix::thread::gettid() == rustix::process::getpid()
  }
  
