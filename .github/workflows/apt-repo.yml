@@ -84,34 +84,38 @@ jobs:
           REPO="$GITHUB_REPOSITORY"
           mkdir -p "$RUNNER_TEMP/debs"
           cd "$RUNNER_TEMP/debs" || exit 1
+          # The branch is rebuilt with --keep 1 *per package* (scripts/apt-repo.sh
+          # prune), so every publish must carry one deb per package. opencode2 and
+          # the opencode-rune GUI are released independently. A single-tag dispatch
+          # starts with that tag, then fills in the newest deb of each other
+          # package; otherwise collect the newest release of each.
+          tags="$(gh release list --repo "$REPO" --limit 200 \
+            --json tagName,publishedAt \
+            --jq 'sort_by(.publishedAt) | reverse | .[].tagName')"
           if [ -n "$INPUT_TAG" ]; then
             echo "publishing single tag: $INPUT_TAG"
             gh release download "$INPUT_TAG" --repo "$REPO" --pattern '*.deb' --clobber
-          else
-            # The branch is rebuilt with --keep 1 *per package* (scripts/apt-repo.sh
-            # prune), so each package needs its own newest release. opencode2 and the
-            # opencode-rune GUI are released independently; collect the newest deb of
-            # each instead of only the newest release.
-            echo "publishing the newest *-android release of each package"
-            tags="$(gh release list --repo "$REPO" --limit 200 \
-              --json tagName,publishedAt \
-              --jq 'sort_by(.publishedAt) | reverse | .[].tagName')"
-            found=0
-            for pkg in opencode2 opencode-rune; do
-              for tag in $tags; do
-                case "$tag" in
-                  *-android|*-android-r[0-9]*) ;;
-                  *) continue ;;
-                esac
-                if gh release download "$tag" --repo "$REPO" --pattern "${pkg}_*.deb" --clobber 2>/dev/null; then
-                  echo "package $pkg from $tag"
-                  found=$((found + 1))
-                  break
-                fi
-              done
-            done
-            [ "$found" -gt 0 ] || { echo "no *-android releases carry a .deb" >&2; exit 1; }
           fi
+          found=0
+          for pkg in opencode2 opencode-rune; do
+            if ls "${pkg}_"*.deb >/dev/null 2>&1; then
+              echo "package $pkg from $INPUT_TAG"
+              found=$((found + 1))
+              continue
+            fi
+            for tag in $tags; do
+              case "$tag" in
+                *-android|*-android-r[0-9]*) ;;
+                *) continue ;;
+              esac
+              if gh release download "$tag" --repo "$REPO" --pattern "${pkg}_*.deb" --clobber 2>/dev/null; then
+                echo "package $pkg from $tag"
+                found=$((found + 1))
+                break
+              fi
+            done
+          done
+          [ "$found" -gt 0 ] || { echo "no *-android releases carry a .deb" >&2; exit 1; }
           ls ./*.deb
 
       - name: Regenerate repository metadata
