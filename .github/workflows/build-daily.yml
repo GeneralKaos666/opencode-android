@@ -231,12 +231,21 @@ jobs:
           export PATH="$HOME/.bun/bin:$PATH"
           cd upstream || exit
           bun install --ignore-scripts
-          # harden against truncated extraction (seen with some fetch paths)
-          for f in node_modules/.bun/@opentelemetry+sdk-metrics@*/node_modules/@opentelemetry/sdk-metrics/build/esm/export/AggregationTemporality.js \
-                   node_modules/.bun/@opentelemetry+resources@*/node_modules/@opentelemetry/resources/build/src/detect-resources.js; do
-            # shellcheck disable=SC2086  # $f holds glob patterns; expansion is intended
-            if ! ls $f >/dev/null 2>&1; then echo "bun install looks truncated ($f)"; exit 1; fi
-          done
+          # harden against truncated extraction (seen with some fetch paths).
+          # deps come and go between upstream releases, so only assert on the
+          # ones this lockfile actually resolves.
+          check_truncated() {
+            pkg="$1"
+            f="$2"
+            if ! grep -q "\"$pkg\":" bun.lock; then
+              echo "skip $pkg: not resolved by this lockfile"
+              return 0
+            fi
+            # shellcheck disable=SC2086  # $f holds a glob pattern; expansion is intended
+            if ! ls $f >/dev/null 2>&1; then echo "bun install looks truncated ($f)"; return 1; fi
+          }
+          check_truncated '@opentelemetry/sdk-metrics' 'node_modules/.bun/@opentelemetry+sdk-metrics@*/node_modules/@opentelemetry/sdk-metrics/build/esm/export/AggregationTemporality.js'
+          check_truncated '@opentelemetry/resources' 'node_modules/.bun/@opentelemetry+resources@*/node_modules/@opentelemetry/resources/build/src/detect-resources.js'
 
       - name: Patch opentui loader for Android
         run: |
