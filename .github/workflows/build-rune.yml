@@ -31,21 +31,26 @@ env:
   NDK_DIR: /opt/android-ndk
 
 jobs:
-  build:
+  resolve:
     runs-on: ubuntu-24.04
-    timeout-minutes: 180
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+      suffix: ${{ steps.ver.outputs.suffix }}
+      tag: ${{ steps.ver.outputs.tag }}
+      upstream_tag: ${{ steps.ver.outputs.upstream_tag }}
+      upstream_rev: ${{ steps.ver.outputs.upstream_rev }}
+      rune_rev: ${{ steps.ver.outputs.rune_rev }}
+      should_build: ${{ steps.existing.outputs.should_build }}
+      reset: ${{ steps.existing.outputs.reset }}
     steps:
-      - name: Checkout repo
+      - name: Checkout resolve inputs
         uses: actions/checkout@v7
-
-      - name: Free runner disk (early)
-        run: |
-          df -h / /tmp
-          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup \
-            /opt/hostedtoolcache/CodeQL /usr/local/share/boost \
-            /usr/share/swift /opt/microsoft
-          sudo docker image prune --all --force 2>/dev/null || true
-          df -h / /tmp
+        with:
+          sparse-checkout: |
+            scripts
+            rune.env
+          sparse-checkout-cone-mode: false
 
       - name: Resolve version
         id: ver
@@ -74,23 +79,55 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TAG: ${{ steps.ver.outputs.tag }}
           FORCE: ${{ inputs.force || 'false' }}
+          EVENT: ${{ github.event_name }}
         run: |
           if gh release view "$TAG" >/dev/null 2>&1; then
-            if [ "$FORCE" = "true" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-              echo "reset=true" >> "$GITHUB_OUTPUT"
+            if [ "$FORCE" = "true" ] || [ "$EVENT" = "workflow_dispatch" ]; then
+              echo "manual force: will delete existing release $TAG"
+              SHOULD_BUILD=true
+              RESET=true
             else
-              echo "should_build=false" >> "$GITHUB_OUTPUT"
+              echo "release $TAG already exists, skipping"
+              SHOULD_BUILD=false
+              RESET=false
             fi
           else
-            echo "should_build=true" >> "$GITHUB_OUTPUT"
+            SHOULD_BUILD=true
+            RESET=false
           fi
+          {
+            echo "should_build=$SHOULD_BUILD"
+            echo "reset=$RESET"
+          } >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: resolve
+    if: needs.resolve.outputs.should_build == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      OPENCODE_RUNE_TAG: ${{ needs.resolve.outputs.upstream_tag }}
+      OPENCODE_RUNE_REV: ${{ needs.resolve.outputs.upstream_rev }}
+      RUNE_REV: ${{ needs.resolve.outputs.rune_rev }}
+      RUNE_APP_VERSION: ${{ needs.resolve.outputs.version }}
+      RUNE_VERSION_SUFFIX: ${{ needs.resolve.outputs.suffix }}
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7
+
+      - name: Free runner disk (early)
+        run: |
+          df -h / /tmp
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL /usr/local/share/boost \
+            /usr/share/swift /opt/microsoft
+          sudo docker image prune --all --force 2>/dev/null || true
+          df -h / /tmp
 
       - name: Install host deps
-        if: steps.existing.outputs.should_build != 'false'
         run: sudo apt-get update && sudo apt-get install -y wget unzip xz-utils dpkg-dev zip
 
       - name: Install Zig
-        if: steps.existing.outputs.should_build != 'false'
         run: |
           cd /tmp || exit 1
           wget -q "https://ziglang.org/download/${ZIG_VERSION}/zig-x86_64-linux-${ZIG_VERSION}.tar.xz" -O zig.tar.xz
@@ -98,7 +135,6 @@ jobs:
           echo "/tmp/zig-x86_64-linux-${ZIG_VERSION}" >> "$GITHUB_PATH"
 
       - name: Install Android NDK
-        if: steps.existing.outputs.should_build != 'false'
         run: |
           if [ ! -d "$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64" ]; then
             cd /tmp || exit 1
@@ -110,48 +146,33 @@ jobs:
           echo "ANDROID_NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
 
       - name: Install Rust Android target
-        if: steps.existing.outputs.should_build != 'false'
         run: |
           rustup target add aarch64-linux-android
           rustc --version
           cargo --version
 
       - name: Build GUI
-        if: steps.existing.outputs.should_build != 'false'
-        env:
-          OPENCODE_RUNE_TAG: ${{ steps.ver.outputs.upstream_tag }}
-          OPENCODE_RUNE_REV: ${{ steps.ver.outputs.upstream_rev }}
-          RUNE_REV: ${{ steps.ver.outputs.rune_rev }}
-          RUNE_APP_VERSION: ${{ steps.ver.outputs.version }}
         run: make rune
 
       - name: Package
-        if: steps.existing.outputs.should_build != 'false'
-        env:
-          OPENCODE_RUNE_TAG: ${{ steps.ver.outputs.upstream_tag }}
-          OPENCODE_RUNE_REV: ${{ steps.ver.outputs.upstream_rev }}
-          RUNE_REV: ${{ steps.ver.outputs.rune_rev }}
-          RUNE_APP_VERSION: ${{ steps.ver.outputs.version }}
-          RUNE_VERSION_SUFFIX: ${{ steps.ver.outputs.suffix }}
         run: make package-rune
 
       - name: Reset existing release (manual force)
-        if: steps.existing.outputs.reset == 'true'
+        if: needs.resolve.outputs.reset == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ steps.ver.outputs.tag }}
+          TAG: ${{ needs.resolve.outputs.tag }}
         run: gh release delete "$TAG" --yes --cleanup-tag
 
       - name: Create release
-        if: steps.existing.outputs.should_build != 'false'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ steps.ver.outputs.tag }}
-          UPSTREAM_TAG: ${{ steps.ver.outputs.upstream_tag }}
-          UPSTREAM_REV: ${{ steps.ver.outputs.upstream_rev }}
-          RUNE_REV_SHA: ${{ steps.ver.outputs.rune_rev }}
+          TAG: ${{ needs.resolve.outputs.tag }}
+          UPSTREAM_TAG: ${{ needs.resolve.outputs.upstream_tag }}
+          UPSTREAM_REV: ${{ needs.resolve.outputs.upstream_rev }}
+          RUNE_REV_SHA: ${{ needs.resolve.outputs.rune_rev }}
         run: |
           gh release create "$TAG" \
             out/opencode-rune_*.deb \
@@ -162,7 +183,6 @@ jobs:
             --notes "OpenCode (Rune) GUI for Termux (aarch64, bionic). Requires Termux:X11 (display :0) and the Termux OpenCode service. Sources: opencode-rune \`${UPSTREAM_TAG}\` (\`${UPSTREAM_REV}\`), rune \`${RUNE_REV_SHA}\`, plus \`patches/*\`."
 
       - name: Dispatch apt-repo
-        if: steps.existing.outputs.should_build != 'false'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
