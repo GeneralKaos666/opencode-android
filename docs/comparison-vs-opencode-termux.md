@@ -22,7 +22,7 @@ of age.
 | Local build entry | **none** (scripts are CI-only) | 969-line `Makefile` (`make build-native VER=…`) + `tools/make-opencode` | can't rebuild locally |
 | Releases | 1 tag, 4 assets | rolling `Push*` tags, **~360 assets in newest 5 releases** | 1 version vs 22 |
 | v2 versions shipped | `2.0.24` only | `2.0.1`–`2.0.22` (v1: `1.18.30`–`.34`) | no backfill |
-| Package families | **1** (`opencode2`) | **5** across 2 generations (native / wrapper / compressed × v1 / v2) | — |
+| Package families | **1** (`opencode`) | **5** across 2 generations (native / wrapper / compressed × v1 / v2) | — |
 | Architectures | aarch64 | aarch64 + armv7 prebuild line | no 32-bit |
 | Installer digest check | **none** | per-file digest-verified | security |
 | Maintainer scripts in pkgs | **none** | `postinst`/`post_upgrade` hooks (e.g. `stale-serve-kill`), pacman `.install` | upgrade bug |
@@ -38,11 +38,11 @@ of age.
 > 1: `install.sh` step [7] fetches `SHA256SUMS` and verifies the zip digest before
 > extract (fail-closed; `--no-verify` is the explicit escape hatch);
 > 2: `scripts/package.sh` now writes executable `postinst`/`prerm`/`postrm` and a
-> pacman `opencode2.install` (stop stale daemon on install/upgrade/removal,
+> pacman `opencode.install` (stop stale daemon on install/upgrade/removal,
 > `--version` sanity check, purge cleanup);
 > 3: the installer guards `$PREFIX/bin/opencode` (leaves foreign/v1 files alone with
-> printed instructions unless `--force`), the package owns the link and declares
-> `Conflicts`/`Replaces: opencode, opencode1`, and README gained a migration note;
+> printed instructions unless `--force`), the package owns the wrapper and declares
+> `Conflicts`/`Replaces: opencode1`, and README gained a migration note;
 > 4: README documents the `.deb`/`.pkg.tar.xz` install + upgrade + remove flow and the
 > deb `Version:` now carries the `-1` revision. See items for the original analysis.
 
@@ -57,11 +57,12 @@ of age.
    - Upgrading via `dpkg -i`/`pacman -U` does **not** stop the running `serve` daemon —
      the exact stale-service timeout their `stale-serve-kill` hook (issue #17) exists to
      fix. Your `install.sh` does stop it (step 8), but only the zip path benefits.
-   - No cleanup of `$PREFIX/libexec/opencode2` on removal.
+   - No cleanup of `$PREFIX/libexec/opencode` on removal.
    Fix: add `postinst`/`prerm` (stop service, verify `--version`), `postrm` (clean
-   leftovers), and the pacman `opencode2.install` equivalent.
+   leftovers), and the pacman `opencode.install` equivalent.
 
-3. **`ln -sf opencode → opencode2` silently clobbers v1.** `install.sh:101` overwrites
+3. **The installer replaced `$PREFIX/bin/opencode` outside dpkg's knowledge.**
+   The old install path overwrote
    `$PREFIX/bin/opencode` *outside dpkg's knowledge*. If the v1 `opencode` package is
    installed, you now have a package-owned file replaced on disk; the next
    `pkg upgrade opencode` reverts it and your install half-breaks. Your control file has
@@ -72,7 +73,7 @@ of age.
 
 4. **You publish `.deb`/`.pkg.tar.xz` but never offer them as an install path.** README
    documents only the raw `curl | bash` zip route; there is no "install the package" /
-   `pkg upgrade opencode2` section, and hand-copied files are invisible to apt/pacman, so
+   `pkg upgrade opencode` section, and hand-copied files are invisible to apt/pacman, so
    users can never `pkg upgrade` or `apt remove` cleanly. The reference's headline flow is
    package-manager-native (`pkg upgrade opencode`, `pacman -Syu opencode`).
    Related: your deb `Version:` is bare `2.0.24` with **no Debian revision** (`package.sh:87`),
@@ -112,7 +113,7 @@ of age.
    `docs/make-maintainer.md`.
 
 7. **No on-device acceptance record — fixed.** The only runtime check was
-   `opencode2 --version` at install time, with TUI reachability, watcher
+   `opencode --version` at install time, with TUI reachability, watcher
    `subscribe`, and PTY spawn claimed but unproven per release.
    `tests/smoke-device.sh` is now the maintainer-run acceptance script
    (documented in README + `tests/README.md`): against the installed build it
@@ -204,7 +205,7 @@ of age.
   publish) is strictly better engineering, with force-rebuild dispatch and
   skip-if-exists logic.
 - **Upstream freshness:** you track `v2.0.24`; their newest v2 asset is `2.0.22`.
-- **Architecture cleanliness:** fully embedded bionic (`opencode2` + `opencode2.bin`,
+- **Architecture cleanliness:** fully embedded bionic (`opencode` + `opencode.bin`,
   no sidecar `.so`, no `LD_PRELOAD`, no patchelf) vs their multi-line
   wrapper/transplant/seccomp-shim zoo.
 - **Hard CI gates:** `readelf`/`nm` assertions that glibc-isms never leak into the

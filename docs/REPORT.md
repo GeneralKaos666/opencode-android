@@ -1,8 +1,7 @@
 # Building pure-Android OpenCode for Termux: full report
 
 Target: latest stable upstream OpenCode v2 running **natively** in Termux
-(aarch64 Android, no proot), installed as `opencode2` (the installer links
-`opencode` → `opencode2`, so v2 replaces v1 as the default).
+(aarch64 Android, no proot), installed as `opencode`.
 Result: `opencode v2.0.24-android-termux.1` with working TUI.
 
 ## 1. Why stock OpenCode cannot run on Termux
@@ -19,10 +18,10 @@ Result: `opencode v2.0.24-android-termux.1` with working TUI.
 
 ## 2. Starting point (verified first)
 
-Installed guysoft's prebuilt `opencode2 v1.0.2` (app `2.0.0-android-termux.1`,
+Installed guysoft's prebuilt `opencode v1.0.2` (app `2.0.0-android-termux.1`,
 Android linker `/system/bin/linker64`, SHA256-verified) via filesystem copy +
 native `dpkg -i` for the `ripgrep` dependency. Proved the shape of a working
-install: `$PREFIX/bin/opencode2` wrapper + `$PREFIX/libexec/opencode2/`.
+install: `$PREFIX/bin/opencode` wrapper + `$PREFIX/libexec/opencode/`.
 
 ## 3. Patches to upstream v2.0.24 (all in `patches/`)
 
@@ -69,9 +68,9 @@ Upstream repo: `anomalyco/opencode`, tag `v2.0.24`
 ## 4. Final architecture (pure bionic, no shims)
 
 ```
-opencode2 (wrapper, sh)
+opencode (wrapper, sh)
   env: LD_LIBRARY_PATH=$PREFIX/lib (parcel watcher + rust_pty libc++_shared.so)
-  └─ opencode2.bin (bionic, Bun android base)
+  └─ opencode.bin (bionic, Bun android base)
        ├─ JS/TS app + @parcel/watcher-android-arm64 + android→musl loader mapping
        ├─ EMBEDDED renderer: CI-built true-bionic libopentui.so
        │    (swapped into the npm musl slot pre-build; NEEDED libm/libc/libdl)
@@ -82,7 +81,7 @@ opencode2 (wrapper, sh)
 ```
 
 No sidecar `.so`, no `LD_PRELOAD`, no `OTUI_ASSET_ROOT`, no patchelf in the
-shipped packages: `opencode2` + `opencode2.bin` only. (An earlier revision
+shipped packages: `opencode` + `opencode.bin` only. (An earlier revision
 used an `OTUI_ASSET_ROOT` override with a musl lib + 4-symbol shim; retired
 once the CI bionic lib proved out.)
 

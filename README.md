@@ -6,13 +6,20 @@
 Native Android/aarch64 builds of OpenCode for Termux. There is no proot,
 no glibc, and no emulation. Two packages are built from this repository:
 
-- `opencode2`: the OpenCode v2 terminal UI. One self-contained binary with
+- `opencode`: the OpenCode v2 terminal UI. One self-contained binary with
   the renderer and PTY natives embedded.
 - `opencode-rune`: the optional OpenCode (Rune) desktop GUI, an X11 client
   of Termux:X11. It is a front end only: it ships no server and needs
-  `opencode2`'s local service. See [`docs/rune.md`](docs/rune.md).
+  `opencode`'s local service. See [`docs/rune.md`](docs/rune.md).
 
 ![opencode TUI running on Termux](assets/demo.gif)
+
+## Not affiliated with the OpenCode team
+
+This repository is an independent, community packaging project. It is not
+built, maintained, endorsed, or supported by the OpenCode team, and it is not
+affiliated with them in any way. The name "OpenCode" is used only to describe
+the upstream software this project packages.
 
 ## Quick start
 
@@ -22,11 +29,11 @@ opencode auth login   # connect a provider
 opencode              # start the TUI
 ```
 
-The installer registers a signed package repository, installs `opencode2`,
-and links `opencode` to it. Later updates arrive through `pkg upgrade`.
+The installer registers a signed package repository, installs `opencode`,
+and puts the command on `$PATH`. Later updates arrive through `pkg upgrade`.
 
 Want the GUI as well? It is not a standalone app. It connects to the local
-service from `opencode2`, and its package depends on `opencode2`. Run
+service from `opencode`, and its package depends on `opencode`. Run
 `pkg install opencode-rune`, start the service with
 `opencode serve --service`, then launch the GUI. See
 [Rune GUI](#rune-gui-termuxx11).
@@ -48,8 +55,8 @@ service from `opencode2`, and its package depends on `opencode2`. Run
 
 For the Rune GUI only, you also need Termux:X11 (display `:0`) and Vulkan
 through lavapipe (`mesa-vulkan-icd-swrast`). The GUI package declares those
-dependencies and also depends on `opencode2`, so apt installs the TUI with
-it. Start `opencode2`'s local service (`opencode serve --service`) before
+dependencies and also depends on `opencode`, so apt installs the TUI with
+it. Start `opencode`'s local service (`opencode serve --service`) before
 launching the GUI.
 
 ## Install
@@ -72,13 +79,47 @@ launching the GUI.
    opencode
    ```
 
-The default install puts the program in `opencode2` and creates an
-`opencode` link to it. Use `opencode` for everything unless you have a
-reason to call `opencode2` directly.
+The installer puts the wrapper in `$PREFIX/bin/opencode` and the binary in
+`$PREFIX/libexec/opencode/opencode.bin`. Use `opencode` for everything.
 
-The installer verifies the install with `opencode2 --version`. If that
+The installer verifies the install with `opencode --version`. If that
 command fails, run `pkg install ripgrep libc++`. See
-[Installer options](#installer-options) for other command names.
+[Installer options](#installer-options) for the remaining flags.
+
+### Third-party APT repositories
+
+Some other Termux repositories provide a package named `opencode`. If one of
+them is enabled, APT may prefer its version, because APT chooses the highest
+version across sources. Check the candidates with:
+
+```sh
+apt-cache policy opencode
+```
+
+To make this repository win regardless of the other version, pin it:
+
+```sh
+mkdir -p "$PREFIX/etc/apt/preferences.d"
+cat > "$PREFIX/etc/apt/preferences.d/opencode-android.pref" <<'EOF'
+Package: opencode opencode2 opencode-rune
+Pin: release o=opencode-android
+Pin-Priority: 1001
+EOF
+pkg update
+apt-cache policy opencode
+```
+
+The candidate's source line must now show
+`https://generalkaos666.github.io/opencode-android`. If another build is
+already installed at a higher version, remove it first; `pkg upgrade` does not
+downgrade a package.
+
+Remove the pin to let another repository win again:
+
+```sh
+rm -f "$PREFIX/etc/apt/preferences.d/opencode-android.pref"
+pkg update
+```
 
 ## Update
 
@@ -86,7 +127,7 @@ command fails, run `pkg install ripgrep libc++`. See
 pkg upgrade
 ```
 
-`pkg upgrade` updates `opencode2`, `opencode-rune` if installed, and the
+`pkg upgrade` updates `opencode`, `opencode-rune` if installed, and the
 rest of your packages. The installer sets up the repository for you. To
 redo that setup by hand:
 
@@ -96,7 +137,7 @@ curl -fsSL https://generalkaos666.github.io/opencode-android/opencode-android.gp
 echo "deb https://generalkaos666.github.io/opencode-android stable main" \
   > "$PREFIX/etc/apt/sources.list.d/opencode-android.list"
 pkg update
-pkg install opencode2
+pkg install opencode
 ```
 
 The repository is published from every `*-android` release by
@@ -104,8 +145,13 @@ The repository is published from every `*-android` release by
 [`apt/README.md`](apt/README.md). `InRelease` is signed with
 `0212C5C1A9B09BE76DEC928E83F5DEDF46D11B7F`
 (`opencode-android <noreply@example.com>`). It keeps the newest deb of each
-package independently, so a Rune release does not evict `opencode2`, or the
-other way round.
+package independently, so a Rune release does not evict the TUI package, or
+the other way round.
+
+Existing `opencode2` installs migrate automatically. The repository serves an
+`opencode2` transition package that depends on `opencode`, so `pkg upgrade`
+replaces the old command with `opencode`. The transition package installs no
+files of its own.
 
 ### Zip and pacman installs
 
@@ -116,45 +162,46 @@ but `pkg upgrade` will not update it.
 Every release also ships a pacman package for a direct file install:
 
 ```sh
-pacman -U ./opencode2-<ver>-<rev>-aarch64.pkg.tar.xz
-pacman -R opencode2     # uninstall (runs the remove hooks, stops the service)
+pacman -U ./opencode-<ver>-<rev>-aarch64.pkg.tar.xz
+pacman -R opencode     # uninstall (runs the remove hooks, stops the service)
 ```
 
 Unlike the zip path, the deb and pacman packages run maintainer scripts.
 They stop a stale background daemon on install or upgrade (otherwise the
 new TUI can time out waiting for the old service), verify `--version`, and
-clean up on removal. They also own the `opencode` link, so dpkg or pacman
-can remove it cleanly later.
+clean up on removal. The package owns `$PREFIX/bin/opencode`, so dpkg or
+pacman can remove it cleanly later.
 
 ## Uninstall
 
 Package install (the default):
 
 ```sh
-pkg uninstall opencode2    # or: apt remove opencode2
+pkg uninstall opencode    # or: apt remove opencode
 ```
 
-This also removes the `opencode` link, because the package owns it. Remove
-the GUI separately:
+This removes the package-owned wrapper and binary. Remove the GUI separately:
 
 ```sh
 pkg uninstall opencode-rune
 ```
 
-Remove the repository as well:
+Remove the repository as well, including the optional pin from the warning
+above:
 
 ```sh
 rm -f "$PREFIX/etc/apt/sources.list.d/opencode-android.list" \
-      "$PREFIX/etc/apt/trusted.gpg.d/opencode-android.gpg"
+      "$PREFIX/etc/apt/trusted.gpg.d/opencode-android.gpg" \
+      "$PREFIX/etc/apt/preferences.d/opencode-android.pref"
 pkg update
 ```
 
-Zip install (adjust to the command you chose):
+Zip install:
 
 ```sh
-rm -f  "$PREFIX/bin/opencode2" "$PREFIX/bin/opencode"
-rm -rf "$PREFIX/libexec/opencode2" "$PREFIX/libexec/opencode"
-rm -f  "$PREFIX/share/doc/opencode2/LICENSE" "$PREFIX/share/doc/opencode/LICENSE"
+rm -f  "$PREFIX/bin/opencode"
+rm -rf "$PREFIX/libexec/opencode"
+rm -f  "$PREFIX/share/doc/opencode/LICENSE"
 ```
 
 ## Rune GUI (Termux:X11)
@@ -162,16 +209,16 @@ rm -f  "$PREFIX/share/doc/opencode2/LICENSE" "$PREFIX/share/doc/opencode/LICENSE
 `opencode-rune` is the OpenCode (Rune) desktop client. It runs as an X11
 client of `termux-x11`, without proot or glibc. It is an add-on, not a
 standalone app: it has no server of its own and uses the local service from
-`opencode2`.
+`opencode`.
 
 ```sh
-pkg install opencode-rune    # pulls in opencode2 from the same repo
+pkg install opencode-rune    # pulls in opencode from the same repo
 opencode serve --service     # start the service the GUI connects to
 termux-x11 :0 &              # or open the Termux:X11 app; display :0
 opencode-rune
 ```
 
-`pkg install opencode-rune` pulls in `opencode2` automatically. The GUI
+`pkg install opencode-rune` pulls in `opencode` automatically. The GUI
 cannot start the service for you, so start `opencode serve --service`
 before launching `opencode-rune`.
 
@@ -198,48 +245,36 @@ packages. Patches, build steps and known gaps are in
 Append options to the installer command:
 
 ```sh
-bash <(curl -fsSL https://raw.githubusercontent.com/GeneralKaos666/opencode-android/master/install.sh) --cmd opencode
+bash <(curl -fsSL https://raw.githubusercontent.com/GeneralKaos666/opencode-android/master/install.sh) --zip
 ```
 
 | Option | Effect |
 | --- | --- |
-| `--cmd opencode` | Install only the `opencode` command plus `libexec/opencode/opencode.bin`. No `opencode2` name, no link. Uses `--zip`, because the deb always ships both names. |
-| `--cmd opencode2` | Default: install `opencode2` and link `opencode` to it. |
-| `--link` | With `--cmd opencode2`, create or refresh the `opencode` link. This is the default. |
-| `--no-link` | Install `opencode2` but leave an existing `$PREFIX/bin/opencode` alone. Keeps a v1 command working. Uses `--zip`. |
-| `--force` | Replace an existing `opencode` that this installer does not manage. It names the package owner when it finds one. |
-| `--apt` | Force the package-manager path. This is the default unless `--cmd opencode` or `--no-link` select `--zip`. |
+| `--force` | Replace an existing `$PREFIX/bin/opencode` that this installer does not manage. It names the package owner when it finds one. |
+| `--apt` | Force the package-manager path. This is the default. |
 | `--zip` | Download the release zip, verify it against `SHA256SUMS`, and copy the files by hand. |
 | `--no-verify` | Zip path only. Skip the `SHA256SUMS` check. Emergency use only. |
 
-`OPENCODE_CMD` and `OPENCODE_FORCE=1` are the environment equivalents of
-`--cmd` and `--force`.
+`OPENCODE_FORCE=1` is the environment equivalent of `--force`.
 
 If `$PREFIX/bin/opencode` already exists from a hand install (not owned by
-any package) and this installer does not manage it:
-
-- Package path (default): the installer stops before changing anything and
-  gives you two choices. Use `--zip --no-link` to keep v2 as `opencode2`
-  and leave the old command alone, or `--force` to take over `opencode`.
-- Zip path: it installs v2 as `opencode2`, leaves the existing `opencode`
-  alone, and tells you how to take over later with `--force` or
-  `--cmd opencode`.
+any package) and this installer does not manage it, the installer stops before
+changing anything. Re-run with `--force` to replace it, or remove the old
+command first.
 
 A dpkg-installed v1 is removed cleanly by apt instead. See
 [Migrating from v1](#migrating-from-v1).
 
 ## Migrating from v1
 
-- Package path (default): `opencode2` declares
-  `Conflicts: opencode, opencode1` and `Replaces: opencode, opencode1`, so
-  apt removes a dpkg-installed v1 before installing.
+- Package path (default): `opencode` declares `Conflicts: opencode1` and
+  `Replaces: opencode1`, so apt removes a dpkg-installed v1 before installing.
 - Hand installs: this installer never silently overwrites a non-package
-  `opencode`. It stops and asks you to choose `--zip --no-link` or
-  `--force`.
-- Zip path: it never overwrites an existing, non-managed `opencode`. You
-  get a note plus v2 as `opencode2`. Choose `--force` to take over,
-  `--no-link` to keep both untouched, or `--cmd opencode` to install v2
-  under that name.
+  `opencode`. Re-run with `--force` after removing the old command, or remove
+  the old command first.
+- Existing `opencode2` installs: `pkg upgrade` upgrades the old package to the
+  `opencode2` transition alias, which depends on `opencode`. The command then
+  becomes `opencode`.
 
 ## Troubleshooting
 
@@ -260,7 +295,7 @@ kill it with `pkill -f opencode-pty` or switch to the package path.
 under `$TMPDIR`, not `/tmp`. Android does not let a non-root app write to
 `/tmp`. Do not unset `TMPDIR`.
 
-**`opencode2 --version` fails right after install.** Run
+**`opencode --version` fails right after install.** Run
 `pkg install ripgrep libc++`. The package normally pulls these in
 automatically.
 
@@ -271,7 +306,7 @@ surface extensions. The wrapper sets `DISPLAY`, `WGPU_BACKEND=vulkan` and
 `VK_ICD_FILENAMES` for you.
 
 **`opencode-rune` cannot reach its server.** The GUI is not standalone and
-has no bundled server. Install `opencode2`, then start its service with
+has no bundled server. Install `opencode`, then start its service with
 `opencode serve --service`. Check
 `$XDG_STATE_HOME/opencode/service-android-termux.json`.
 
@@ -297,9 +332,10 @@ TUI releases use tags like `v<ver>-android` or `v<ver>-android-r<rev>`:
 
 | Artifact | What it is for |
 | --- | --- |
-| `opencode2-<ver>-android-aarch64.zip` | Direct download, used by the `--zip` installer |
-| `opencode2_<ver>-<rev>_aarch64.deb` | Termux package, also published to the APT repository |
-| `opencode2-<ver>-<rev>-aarch64.pkg.tar.xz` | pacman package for direct install |
+| `opencode-<ver>-android-aarch64.zip` | Direct download, used by the `--zip` installer |
+| `opencode_<ver>-<rev>_aarch64.deb` | Termux package, also published to the APT repository |
+| `opencode2_<ver>-<rev>_aarch64.deb` | Transition alias; depends on `opencode` and installs no files |
+| `opencode-<ver>-<rev>-aarch64.pkg.tar.xz` | pacman package for direct install |
 | `SHA256SUMS` | Checksums checked by the `--zip` installer |
 
 Rune releases use tags like `rune-v<ver>-android-r<rev>`:
@@ -310,7 +346,7 @@ Rune releases use tags like `rune-v<ver>-android-r<rev>`:
 | `opencode-rune-<ver>-<rev>-aarch64.zip` | Direct download (wrapper plus `opencode-desktop`) |
 | `opencode-rune-<ver>-<rev>-SHA256SUMS` | Checksums for the deb and zip |
 
-Rune releases are created with `--latest=false`, so the newest `opencode2`
+Rune releases are created with `--latest=false`, so the newest `opencode`
 release stays GitHub's Latest release.
 
 ## How it works
@@ -454,7 +490,7 @@ This project builds on the work of many:
   upstream OpenCode v2, and its `bun build --compile` pipeline that made an
   Android base binary possible.
 - [**guysoft/opencode-termux**](https://github.com/guysoft/opencode-termux):
-  prior art for OpenCode on Termux. This installer reuses its `opencode2`
+  prior art for OpenCode on Termux. This installer reuses its `opencode`
   wrapper layout, its `v2-android.patch` (bionic includes,
   pthread/miniaudio/Yoga shims), and its Zig dependency prep notes.
 - **dextune** and **Thr45hx**: earlier attempts (v1 with Bun and WebKit
