@@ -1,7 +1,7 @@
 name: build-opencode-android
 
 # Reusable CLI build, called by build-daily.yml after it resolves the
-# upstream tag, dependency versions and release state. Publishing `opencode2`
+# upstream tag, dependency versions and release state. Publishing `opencode`
 # for Termux/Android-arm64.
 on:
   workflow_call:
@@ -360,7 +360,7 @@ jobs:
           make_latest: true
           body: |
             Pure Android/aarch64 build of upstream OpenCode `${{ inputs.upstream_tag }}`, package revision `${{ inputs.version_suffix }}`.
-            Installs as `opencode2`; the installer links `opencode` → `opencode2` (v2 becomes default).
+            Installs as `opencode`.
             Built from https://github.com/anomalyco/opencode (see `docs/REPORT.md`).
           files: |
             out/*.zip

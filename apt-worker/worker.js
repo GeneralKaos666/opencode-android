@@ -6,9 +6,10 @@
 //   /pool/.../*.deb  -> 302 to the matching release asset (apt follows it)
 //   everything else  -> proxied from the gh-pages branch (dists/, key)
 //
-// Mapping: pool/main/opencode2/opencode2_<ver>-<rev>_aarch64.deb comes from
-// release tag v<ver>-android, e.g. opencode2_2.0.26-1_aarch64.deb lives on
-// v2.0.26-android under the identical filename.
+// Mapping: pool/main/opencode/opencode_<ver>-<rev>_aarch64.deb comes from
+// release tag v<ver>-android, e.g. opencode_2.5.0-1_aarch64.deb lives on
+// v2.5.0-android under the identical filename. The old opencode2_ prefix is
+// still served so cached indexes and older releases keep resolving.
 //
 // Note: this file deliberately uses no regular-expression literals.
 // Wrangler's bundler misparses them in this project, so all matching is
@@ -19,9 +20,10 @@ export default {
     let target = null;
     if (url.pathname.startsWith("/pool/")) {
       const file = url.pathname.slice(url.pathname.lastIndexOf("/") + 1);
-      const head = "opencode2_";
+      const heads = ["opencode_", "opencode2_"];
       const tail = "_aarch64.deb";
-      if (file.startsWith(head) && file.endsWith(tail)) {
+      for (const head of heads) {
+        if (!file.startsWith(head) || !file.endsWith(tail)) continue;
         const inner = file.slice(head.length, file.length - tail.length);
         const dash = inner.lastIndexOf("-");
         const ver = inner.slice(0, dash);
@@ -42,6 +44,7 @@ export default {
             ver +
             "-android/" +
             file;
+          break;
         }
       }
     }

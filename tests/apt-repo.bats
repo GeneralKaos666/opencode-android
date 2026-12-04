@@ -28,7 +28,7 @@ make_fake_deb() {
     # dpkg-deb rejects control dirs that are not 0755..0775 (umask-077 shells).
     chmod 755 "$root/DEBIAN"
     cat > "$root/DEBIAN/control" <<EOF
-Package: opencode2
+Package: opencode
 Version: $ver-1
 Architecture: aarch64
 Maintainer: opencode-android <noreply@example.com>
@@ -63,25 +63,25 @@ run_apt_repo() {
 }
 
 @test "stages debs, prunes to --keep, and writes Packages + Release" {
-    make_fake_deb 9.9.8 "$SCRATCH/opencode2_9.9.8-1_aarch64.deb"
-    make_fake_deb 9.9.9 "$SCRATCH/opencode2_9.9.9-1_aarch64.deb"
+    make_fake_deb 9.9.8 "$SCRATCH/opencode_9.9.8-1_aarch64.deb"
+    make_fake_deb 9.9.9 "$SCRATCH/opencode_9.9.9-1_aarch64.deb"
 
     run_apt_repo --repo "$SCRATCH/repo" --no-sign --keep 1 \
-        "$SCRATCH/opencode2_9.9.8-1_aarch64.deb" \
-        "$SCRATCH/opencode2_9.9.9-1_aarch64.deb"
+        "$SCRATCH/opencode_9.9.8-1_aarch64.deb" \
+        "$SCRATCH/opencode_9.9.9-1_aarch64.deb"
     assert_success
-    assert_contains "$output" "prune: opencode2_9.9.8-1_aarch64.deb"
+    assert_contains "$output" "prune: opencode_9.9.8-1_aarch64.deb"
 
     local bindir="$SCRATCH/repo/dists/stable/main/binary-aarch64"
     # only the newest deb survived pruning
-    assert_file_exists "$SCRATCH/repo/pool/main/opencode2/opencode2_9.9.9-1_aarch64.deb"
-    assert_file_absent "$SCRATCH/repo/pool/main/opencode2/opencode2_9.9.8-1_aarch64.deb"
+    assert_file_exists "$SCRATCH/repo/pool/main/opencode/opencode_9.9.9-1_aarch64.deb"
+    assert_file_absent "$SCRATCH/repo/pool/main/opencode/opencode_9.9.8-1_aarch64.deb"
 
     # one stanza, with pool-relative Filename and matching Size/SHA256
     [ "$(grep -c '^Package: ' "$bindir/Packages")" = 1 ]
     assert_contains "$(cat "$bindir/Packages")" \
-        "Filename: pool/main/opencode2/opencode2_9.9.9-1_aarch64.deb"
-    local deb="$SCRATCH/repo/pool/main/opencode2/opencode2_9.9.9-1_aarch64.deb"
+        "Filename: pool/main/opencode/opencode_9.9.9-1_aarch64.deb"
+    local deb="$SCRATCH/repo/pool/main/opencode/opencode_9.9.9-1_aarch64.deb"
     assert_contains "$(cat "$bindir/Packages")" "Size: $(stat -c%s "$deb")"
     assert_contains "$(cat "$bindir/Packages")" "SHA256: $(sha256sum < "$deb" | awk '{print $1}')"
 
@@ -102,12 +102,12 @@ run_apt_repo() {
 }
 
 @test "--no-pool indexes staged versions without storing them" {
-    make_fake_deb 9.9.8 "$SCRATCH/opencode2_9.9.8-1_aarch64.deb"
-    make_fake_deb 9.9.9 "$SCRATCH/opencode2_9.9.9-1_aarch64.deb"
-    make_fake_deb 9.9.7 "$SCRATCH/opencode2_9.9.7-1_aarch64.deb"
+    make_fake_deb 9.9.8 "$SCRATCH/opencode_9.9.8-1_aarch64.deb"
+    make_fake_deb 9.9.9 "$SCRATCH/opencode_9.9.9-1_aarch64.deb"
+    make_fake_deb 9.9.7 "$SCRATCH/opencode_9.9.7-1_aarch64.deb"
 
     run_apt_repo --repo "$SCRATCH/repo" --no-sign --no-pool --keep 2 \
-        "$SCRATCH"/opencode2_*.deb
+        "$SCRATCH"/opencode_*.deb
     assert_success
 
     # nothing stored: the redirector serves pool/ from the release page
@@ -118,10 +118,10 @@ run_apt_repo() {
     [ "$(grep -c '^Package: ' "$bindir/Packages")" = 2 ]
     [ "$(grep -c '^Version: ' "$bindir/Packages")" = 2 ]
     assert_contains "$(cat "$bindir/Packages")" \
-        "Filename: pool/main/opencode2/opencode2_9.9.9-1_aarch64.deb"
+        "Filename: pool/main/opencode/opencode_9.9.9-1_aarch64.deb"
     assert_contains "$(cat "$bindir/Packages")" \
-        "Filename: pool/main/opencode2/opencode2_9.9.8-1_aarch64.deb"
-    local deb="$SCRATCH/opencode2_9.9.9-1_aarch64.deb"
+        "Filename: pool/main/opencode/opencode_9.9.8-1_aarch64.deb"
+    local deb="$SCRATCH/opencode_9.9.9-1_aarch64.deb"
     assert_contains "$(cat "$bindir/Packages")" "SHA256: $(sha256sum < "$deb" | awk '{print $1}')"
     assert_file_absent "$SCRATCH/repo/dists/stable/InRelease"
 }
@@ -133,13 +133,13 @@ run_apt_repo() {
 }
 
 @test "re-running with identical debs changes nothing" {
-    make_fake_deb 9.9.9 "$SCRATCH/opencode2_9.9.9-1_aarch64.deb"
+    make_fake_deb 9.9.9 "$SCRATCH/opencode_9.9.9-1_aarch64.deb"
     run_apt_repo --repo "$SCRATCH/repo" --no-sign \
-        "$SCRATCH/opencode2_9.9.9-1_aarch64.deb"
+        "$SCRATCH/opencode_9.9.9-1_aarch64.deb"
     assert_success
     before="$(sha256sum "$SCRATCH/repo/dists/stable/main/binary-aarch64/Packages")"
     run_apt_repo --repo "$SCRATCH/repo" --no-sign \
-        "$SCRATCH/opencode2_9.9.9-1_aarch64.deb"
+        "$SCRATCH/opencode_9.9.9-1_aarch64.deb"
     assert_success
     assert_contains "$output" "identical"
     after="$(sha256sum "$SCRATCH/repo/dists/stable/main/binary-aarch64/Packages")"
@@ -163,9 +163,9 @@ EOF
     gpg --batch --gen-key "$SCRATCH/batch" 2>/dev/null
     gpg --export test@example.com > "$SCRATCH/pubkey.gpg"
 
-    make_fake_deb 9.9.9 "$SCRATCH/opencode2_9.9.9-1_aarch64.deb"
+    make_fake_deb 9.9.9 "$SCRATCH/opencode_9.9.9-1_aarch64.deb"
     run_apt_repo --repo "$SCRATCH/repo" --key-file "$SCRATCH/pubkey.gpg" \
-        "$SCRATCH/opencode2_9.9.9-1_aarch64.deb"
+        "$SCRATCH/opencode_9.9.9-1_aarch64.deb"
     assert_success
     assert_contains "$output" "signed: InRelease + Release.gpg"
 

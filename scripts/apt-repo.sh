@@ -5,7 +5,7 @@
 #       [--key KEYID] [--key-file KEY.GPG] [--keep N] [--no-sign] foo.deb ...
 #
 # Layout produced under DIR:
-#   pool/main/opencode2/*.deb                        (skipped with --no-pool)
+#   pool/main/opencode/*.deb                        (skipped with --no-pool)
 #   dists/stable/main/binary-aarch64/{Packages,Packages.gz,Packages.xz}
 #   dists/stable/{Release,InRelease,Release.gpg}
 #
@@ -92,7 +92,7 @@ if [ "$NO_POOL" = 0 ]; then
     mkdir -p "$POOL"
 fi
 
-# Pool subdir per package (pool/main/opencode2/*.deb).
+# Pool subdir per package (pool/main/opencode/*.deb).
 pool_subdir() {
     mkdir -p "$POOL/$1"
     printf '%s' "$POOL/$1"
@@ -161,7 +161,7 @@ fi
     if [ "${#SORTED_DEBS[@]}" -gt 0 ]; then
         for deb in "${SORTED_DEBS[@]}"; do
             # Filename is pool-relative even in --no-pool mode (the
-            # redirector serves it): pool/main/opencode2/foo.deb
+            # redirector serves it): pool/main/opencode/foo.deb
             rel="pool/$COMPONENT/$(dpkg-deb -f "$deb" Package)/$(basename "$deb")"
             for field in Package Version Architecture Maintainer Installed-Size \
                     Depends Conflicts Replaces Section Priority Homepage Description; do

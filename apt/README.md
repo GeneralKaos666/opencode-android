@@ -21,7 +21,7 @@ uid: opencode-android <noreply@example.com>
 ## Published layout (gh-pages branch)
 
 ```
-pool/main/opencode2/*.deb                        # pool mode only (see below)
+pool/main/opencode/*.deb                        # pool mode only (see below)
 dists/stable/main/binary-aarch64/{Packages,Packages.gz,Packages.xz}
 dists/stable/{Release,InRelease,Release.gpg}
 opencode-android.gpg                             # copy of the key above

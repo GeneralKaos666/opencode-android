@@ -1,7 +1,7 @@
 name: build-opencode-android
 
 # Scheduler for both Termux/Android builds:
-#   * CLI (`opencode2`, upstream anomalyco/opencode)
+#   * CLI (`opencode`, upstream anomalyco/opencode)
 #   * GUI (OpenCode Rune, upstream anomalyco/opencode-rune)
 #
 # Both are checked four times a day at the same times (00:00, 06:00, 12:00 &
