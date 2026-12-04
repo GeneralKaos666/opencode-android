@@ -28,7 +28,7 @@ index bf7e43b..8ef6398 100644
  image = { workspace = true, features = ["png"], optional = true }
  png = { workspace = true, optional = true }
 diff --git a/crates/rune/src/a11y/mod.rs b/crates/rune/src/a11y/mod.rs
-index e573948..f43c6cc 100644
+index f3c376e..fd22fe9 100644
 --- a/crates/rune/src/a11y/mod.rs
 +++ b/crates/rune/src/a11y/mod.rs
 @@ -4,7 +4,7 @@
@@ -162,36 +162,24 @@ index 80162da..f095a07 100644
          crate::image::png_rgba8(&self.png).ok()
      }
 diff --git a/crates/rune/src/clipboard/native.rs b/crates/rune/src/clipboard/native.rs
-index b47914b..637fefd 100644
+index b34b3dc..c4891de 100644
 --- a/crates/rune/src/clipboard/native.rs
 +++ b/crates/rune/src/clipboard/native.rs
-@@ -324,14 +324,14 @@ impl Backend for LinuxBoard {
-     }
- }
- 
--#[cfg(not(any(target_os = "ios", target_os = "android")))]
-+#[cfg(all(not(target_os = "ios"), any(not(target_os = "android"), feature = "android-x11")))]
- fn worker_handle() -> &'static Worker {
-     if cfg!(test) {
-         panic!("unit test reached the OS clipboard; install a test clipboard (`rt.use_clipboard` or `Client::use_memory`)");
-     }
+@@ -327,11 +327,11 @@ impl Backend for LinuxBoard {
+ fn spawn_platform_worker() -> Worker {
      #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
-     let open = LinuxBoard::open;
+     { Worker::spawn(LinuxBoard::open) }
 -    #[cfg(any(target_os = "macos", target_os = "windows"))]
 +    #[cfg(any(target_os = "macos", target_os = "windows", all(target_os = "android", feature = "android-x11")))]
-     let open = || arboard::Clipboard::new().ok();
-     WORKER.get_or_init(|| Worker::spawn(open))
- }
-@@ -341,7 +341,7 @@ fn worker_handle() -> &'static Worker {
-     WORKER.get_or_init(|| Worker::spawn(ios::open))
+     { Worker::spawn(|| arboard::Clipboard::new().ok()) }
+     #[cfg(target_os = "ios")]
+     { Worker::spawn(ios::open) }
+-    #[cfg(target_os = "android")]
++    #[cfg(all(target_os = "android", not(feature = "android-x11")))]
+     { Worker::spawn(android::open) }
  }
  
--#[cfg(target_os = "android")]
-+#[cfg(all(target_os = "android", not(feature = "android-x11")))]
- fn worker_handle() -> &'static Worker {
-     WORKER.get_or_init(|| Worker::spawn(android::open))
- }
-@@ -361,7 +361,7 @@ pub(super) fn shutdown() {
+@@ -357,7 +357,7 @@ pub(super) fn shutdown() {
      if let Some(worker) = WORKER.get() { worker.stop(); }
  }
  
@@ -200,8 +188,8 @@ index b47914b..637fefd 100644
  impl Backend for arboard::Clipboard {
      fn write(&mut self, copy: &ClipboardWrite) -> Result<(), String> { write(self, copy) }
      fn write_offer(&mut self, offer: &ClipboardOffer, secret: bool) -> Result<(), String> {
-@@ -397,10 +397,10 @@ impl Backend for arboard::Clipboard {
-         let html = windows_read_html().or_else(|| self.get().html().ok()).filter(|h| !h.is_empty() && h.len() <= html::MAX_RICH_BYTES);
+@@ -393,10 +393,10 @@ impl Backend for arboard::Clipboard {
+         let html = super::windows::win32::read_html().or_else(|| self.get().html().ok()).filter(|h| !h.is_empty() && h.len() <= html::MAX_RICH_BYTES);
          #[cfg(not(target_os = "windows"))]
          let html = self.get().html().ok().filter(|h| !h.is_empty() && h.len() <= html::MAX_RICH_BYTES);
 -        #[cfg(any(target_os = "windows", all(unix, not(any(target_os = "ios", target_os = "android")))))]
@@ -213,7 +201,7 @@ index b47914b..637fefd 100644
          let image: Option<ClipboardImage> = None;
          let files = if all { self.get().file_list().unwrap_or_default() } else { Vec::new() };
          if text.is_none() && html.is_none() && image.is_none() && files.is_empty() { return None; }
-@@ -506,7 +506,7 @@ fn run_worker<B: Backend>(recv: mpsc::Receiver<Request>, mut open: impl FnMut()
+@@ -502,7 +502,7 @@ fn run_worker<B: Backend>(recv: mpsc::Receiver<Request>, mut open: impl FnMut()
      drop(clipboard);
  }
  
@@ -222,7 +210,7 @@ index b47914b..637fefd 100644
  fn write(cb: &mut arboard::Clipboard, copy: &ClipboardWrite) -> Result<(), String> {
      let content = &copy.content;
      if copy.clear_after.is_none() && content.is_rich() {
-@@ -534,7 +534,7 @@ fn write(cb: &mut arboard::Clipboard, copy: &ClipboardWrite) -> Result<(), Strin
+@@ -530,7 +530,7 @@ fn write(cb: &mut arboard::Clipboard, copy: &ClipboardWrite) -> Result<(), Strin
  ///
  /// An image write never falls through to `set_text` when pixel extraction fails: returning an
  /// error leaves the existing clipboard contents untouched instead of wiping them with empty text.
@@ -231,7 +219,7 @@ index b47914b..637fefd 100644
  pub(super) enum OneForm<'a> {
      Files(&'a [std::path::PathBuf]),
      Image { png: &'a [u8], width: u32, height: u32, rgba: std::borrow::Cow<'a, [u8]> },
-@@ -542,7 +542,7 @@ pub(super) enum OneForm<'a> {
+@@ -538,7 +538,7 @@ pub(super) enum OneForm<'a> {
      Text(&'a str),
  }
  
@@ -240,7 +228,7 @@ index b47914b..637fefd 100644
  pub(super) fn prepare_one_form(copy: &ClipboardWrite) -> Result<OneForm<'_>, String> {
      let content = &copy.content;
      if !content.files().is_empty() { return Ok(OneForm::Files(content.files())); }
-@@ -556,7 +556,7 @@ pub(super) fn prepare_one_form(copy: &ClipboardWrite) -> Result<OneForm<'_>, Str
+@@ -552,7 +552,7 @@ pub(super) fn prepare_one_form(copy: &ClipboardWrite) -> Result<OneForm<'_>, Str
      }
  }
  
@@ -249,7 +237,7 @@ index b47914b..637fefd 100644
  fn write_one_form(cb: &mut arboard::Clipboard, copy: &ClipboardWrite) -> Result<(), String> {
      let error = |e: arboard::Error| e.to_string();
      match prepare_one_form(copy)? {
-@@ -580,7 +580,7 @@ fn write_one_form(cb: &mut arboard::Clipboard, copy: &ClipboardWrite) -> Result<
+@@ -576,7 +576,7 @@ fn write_one_form(cb: &mut arboard::Clipboard, copy: &ClipboardWrite) -> Result<
  
  /// Returns straight-alpha sRGB RGBA8 for `image`, borrowing the pre-encoded buffer carried by
  /// `ClipboardWrite` when it matches so `Tx::copy_image` skips decoding its freshly encoded PNG.
@@ -258,8 +246,8 @@ index b47914b..637fefd 100644
  fn extract_image_rgba<'a>(
      image: &ClipboardImage,
      pre: Option<&'a (u32, u32, Arc<[u8]>)>,
-@@ -721,7 +721,7 @@ fn windows_write_image(png: &[u8], width: u32, height: u32, rgba: &[u8]) -> Resu
-     }
+@@ -594,7 +594,7 @@ fn extract_image_rgba<'a>(
+     Ok((rgba.width(), rgba.height(), std::borrow::Cow::Owned(rgba.into_raw())))
  }
  
 -#[cfg(not(any(target_os = "ios", target_os = "android", wayland_only)))]
@@ -267,7 +255,7 @@ index b47914b..637fefd 100644
  fn write_text(cb: &mut arboard::Clipboard, copy: &ClipboardWrite) -> Result<(), arboard::Error> {
      let text = copy.content.text();
      if copy.clear_after.is_none() { return cb.set_text(text); }
-@@ -754,7 +754,7 @@ pub(super) fn revision() -> Option<u64> {
+@@ -627,7 +627,7 @@ pub(super) fn revision() -> Option<u64> {
      #[cfg(target_os = "windows")]
      // SAFETY: `GetClipboardSequenceNumber` takes no pointers and is safe to call from any thread.
      { return Some(unsafe { windows_sys::Win32::System::DataExchange::GetClipboardSequenceNumber() } as u64); }
@@ -277,10 +265,10 @@ index b47914b..637fefd 100644
      // Linux has no portable generation counter; compare the current text.
      #[allow(unreachable_code)]
 diff --git a/crates/rune/src/lib.rs b/crates/rune/src/lib.rs
-index f6f4f11..d774893 100644
+index cbca080..692ea26 100644
 --- a/crates/rune/src/lib.rs
 +++ b/crates/rune/src/lib.rs
-@@ -361,7 +361,7 @@ pub use overlay::wayland_layer::WaylandLayer;
+@@ -368,7 +368,7 @@ pub use overlay::wayland_layer::WaylandLayer;
  pub use pixels::Pixels;
  pub use platform::accent::SystemAccent;
  pub use platform::accent::system_accent;
@@ -289,7 +277,7 @@ index f6f4f11..d774893 100644
  #[doc(hidden)]
  pub use platform::android as __android;
  pub use platform::app_icon::AppIcon;
-@@ -696,7 +696,7 @@ pub use winit::raw_window_handle;
+@@ -705,7 +705,7 @@ pub use winit::raw_window_handle;
  #[macro_export]
  macro_rules! android_main {
      ($entry:path) => {
@@ -362,18 +350,6 @@ index c714988..0df0813 100644
  pub mod android;
  #[cfg(all(test, not(target_os = "android")))]
  pub(crate) mod android;
-diff --git a/crates/rune/src/platform/embed_frame.rs b/crates/rune/src/platform/embed_frame.rs
-index 73c50f8..dabd102 100644
---- a/crates/rune/src/platform/embed_frame.rs
-+++ b/crates/rune/src/platform/embed_frame.rs
-@@ -235,6 +235,7 @@ pub(crate) fn run_embed_frame_at<E: EmbedSurface>(
- 
- /// Runs one embedded layer frame through the shared [`crate::frame::host_step::run`] sequencer.
- #[inline]
-+#[cfg_attr(all(target_os = "android", feature = "android-x11"), allow(dead_code))]
- pub(crate) fn run_embed_frame<E: EmbedSurface>(surface: &mut E) -> FrameSummary {
-     run_embed_frame_at(surface, None)
- }
 diff --git a/crates/rune/src/runtime/input/focus_machine.rs b/crates/rune/src/runtime/input/focus_machine.rs
 index 3abd9e4..ad8ee4c 100644
 --- a/crates/rune/src/runtime/input/focus_machine.rs
@@ -388,10 +364,10 @@ index 3abd9e4..ad8ee4c 100644
          std::mem::take(&mut self.last_key_consumed)
      }
 diff --git a/crates/rune/src/runtime/input/keys.rs b/crates/rune/src/runtime/input/keys.rs
-index b23dea8..bc10aea 100644
+index da9f539..d273bf6 100644
 --- a/crates/rune/src/runtime/input/keys.rs
 +++ b/crates/rune/src/runtime/input/keys.rs
-@@ -652,6 +652,7 @@ impl RuntimeCore {
+@@ -648,6 +648,7 @@ impl RuntimeCore {
      /// Commits any open composition at the input method's own request (for example Android's
      /// `InputConnection.finishComposingText`) without requesting a platform IME restart.
      #[cfg(any(target_os = "android", test))]
@@ -399,7 +375,7 @@ index b23dea8..bc10aea 100644
      pub(crate) fn finish_composition_from_ime(&mut self) {
          self.frame.queue.push(Action::FinishIme { reset_ime: false });
      }
-@@ -759,6 +760,7 @@ impl RuntimeCore {
+@@ -755,6 +756,7 @@ impl RuntimeCore {
      /// Routes committed soft-keyboard text into the focused secure field as `Key::Text`,
      /// keeping `TextEdit::ime` closed to composition on passwords (matching `web_secure`).
      #[cfg(any(target_os = "android", test))]
@@ -407,7 +383,7 @@ index b23dea8..bc10aea 100644
      pub(crate) fn commit_secure_text(&mut self, text: String) -> bool {
          if text.is_empty()
              || !self.has_secure_focus()
-@@ -778,7 +780,7 @@ impl RuntimeCore {
+@@ -774,7 +776,7 @@ impl RuntimeCore {
      /// the last check, so mobile hosts can re-show a soft keyboard hidden by Back while the field
      /// kept focus.
      #[inline]
@@ -416,7 +392,7 @@ index b23dea8..bc10aea 100644
      pub(crate) fn take_field_tap(&mut self) -> bool {
          std::mem::take(&mut self.edit.field_tap)
      }
-@@ -790,7 +792,7 @@ impl RuntimeCore {
+@@ -786,7 +788,7 @@ impl RuntimeCore {
  
      /// Returns and clears whether the most recently dispatched key press was consumed by Rune.
      #[inline]
@@ -426,36 +402,36 @@ index b23dea8..bc10aea 100644
          self.kbd.take_key_consumed()
      }
 diff --git a/crates/rune/src/runtime/input/popup.rs b/crates/rune/src/runtime/input/popup.rs
-index 90099a0..a135986 100644
+index 4ad3658..175aab8 100644
 --- a/crates/rune/src/runtime/input/popup.rs
 +++ b/crates/rune/src/runtime/input/popup.rs
 @@ -77,7 +77,7 @@ impl RuntimeCore {
  
      /// Takes the next queued text menu for a host with `host.text_menus`, marking it open.
      /// Returns `None` when no text menu is waiting or one is already open.
--    #[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
-+    #[cfg_attr(any(not(any(target_os = "android", test)), all(target_os = "android", feature = "android-x11")), allow(dead_code))]
+-    #[cfg_attr(not(any(target_os = "android", target_os = "ios", test)), allow(dead_code))]
++    #[cfg_attr(any(not(any(target_os = "android", target_os = "ios", test)), all(target_os = "android", feature = "android-x11")), allow(dead_code))]
      pub(crate) fn take_text_menu(&mut self) -> Option<Show> {
          if !self.host.text_menus || self.host.popups.is_open() {
              return None;
 diff --git a/crates/rune/src/runtime/selection/touch_ui.rs b/crates/rune/src/runtime/selection/touch_ui.rs
-index 0f5a684..9f1f3d0 100644
+index bd77f5e..5bce7ce 100644
 --- a/crates/rune/src/runtime/selection/touch_ui.rs
 +++ b/crates/rune/src/runtime/selection/touch_ui.rs
 @@ -5,7 +5,7 @@
  //! Each dragged handle stops short of the opposite end so a range selection never inverts or
  //! collapses to empty; holding a handle at a viewport's top or bottom edge drives the runtime's
  //! shared `edge_scroll` machine.
--#![cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
-+#![cfg_attr(any(not(any(target_os = "android", test)), all(target_os = "android", feature = "android-x11")), allow(dead_code))]
+-#![cfg_attr(not(any(target_os = "android", target_os = "ios", test)), allow(dead_code))]
++#![cfg_attr(any(not(any(target_os = "android", target_os = "ios", test)), all(target_os = "android", feature = "android-x11")), allow(dead_code))]
  
  use super::*;
  use super::selectable::phase;
 diff --git a/crates/rune/src/runtime/shared_state.rs b/crates/rune/src/runtime/shared_state.rs
-index 0e6ddb4..a447470 100644
+index 706700f..df500c0 100644
 --- a/crates/rune/src/runtime/shared_state.rs
 +++ b/crates/rune/src/runtime/shared_state.rs
-@@ -149,6 +149,7 @@ impl<S: 'static> SharedState<S> {
+@@ -159,6 +159,7 @@ impl<S: 'static> SharedState<S> {
          PeerSubscription { id, shared: Rc::downgrade(self) }
      }
  
@@ -463,7 +439,7 @@ index 0e6ddb4..a447470 100644
      pub(crate) fn update_peer_waker(&self, id: u64, waker: Waker) {
          if let Some(peer) = self.peers.borrow_mut().iter_mut().find(|p| p.id == id) {
              peer.waker = waker;
-@@ -183,6 +184,7 @@ impl<S: 'static> SharedState<S> {
+@@ -193,6 +194,7 @@ impl<S: 'static> SharedState<S> {
      }
  
      #[cfg(any(target_os = "android", test))]
@@ -471,7 +447,7 @@ index 0e6ddb4..a447470 100644
      pub(crate) fn take_state_for_init(&self) -> S {
          self.take_state()
      }
-@@ -516,7 +518,7 @@ impl<S: 'static> HostRuntime<S> {
+@@ -555,7 +557,7 @@ impl<S: 'static> HostRuntime<S> {
          }
      }
  
@@ -481,7 +457,7 @@ index 0e6ddb4..a447470 100644
          if let Self::Shared(rt) = self {
              rt.shared.update_peer_waker(rt.peer.id(), waker);
 diff --git a/crates/rune/src/window/event_loop.rs b/crates/rune/src/window/event_loop.rs
-index d24c8b6..eab8d8a 100644
+index 6e83ebc..dbb076d 100644
 --- a/crates/rune/src/window/event_loop.rs
 +++ b/crates/rune/src/window/event_loop.rs
 @@ -23,12 +23,12 @@ pub fn run<S: 'static>(app: App<S>, args: Args) -> Result<(), String> {
@@ -500,10 +476,10 @@ index d24c8b6..eab8d8a 100644
  }
  
 diff --git a/crates/rune/src/window/handle.rs b/crates/rune/src/window/handle.rs
-index ce9c81b..88bbe16 100644
+index c548820..d4255a8 100644
 --- a/crates/rune/src/window/handle.rs
 +++ b/crates/rune/src/window/handle.rs
-@@ -57,6 +57,7 @@ pub(super) enum Route {
+@@ -63,6 +63,7 @@ pub(super) enum Route {
      Bound { proxy: BoundSink, slot: usize, startup_token: Option<String> },
      /// Non-winit host callback (Android page stack and host-side tests).
      #[cfg(not(target_arch = "wasm32"))]
@@ -511,7 +487,7 @@ index ce9c81b..88bbe16 100644
      Callback { send: Arc<dyn Fn(WakeEvent) + Send + Sync>, slot: usize },
  }
  
-@@ -125,7 +126,7 @@ impl WindowHandle {
+@@ -131,7 +132,7 @@ impl WindowHandle {
      /// Routes requests to a non-winit host callback (Android page stack and host-side tests),
      /// draining requests queued before binding in order outside the route lock.
      #[cfg(not(target_arch = "wasm32"))]
@@ -520,7 +496,7 @@ index ce9c81b..88bbe16 100644
      pub(crate) fn bind_callback(&self, send: Arc<dyn Fn(WakeEvent) + Send + Sync>, slot: usize) {
          self.native.non_winit.store(true, Ordering::Release);
          let queued = {
-@@ -143,13 +144,13 @@ impl WindowHandle {
+@@ -149,13 +150,13 @@ impl WindowHandle {
      }
  
      /// Publishes readiness for non-winit hosts (Android page stack).
@@ -537,10 +513,10 @@ index ce9c81b..88bbe16 100644
          let bits = scale
              .filter(|s| s.is_finite() && *s > 0.0)
 diff --git a/crates/rune/src/window/mod.rs b/crates/rune/src/window/mod.rs
-index a7ee1c1..71115c4 100644
+index a1ef807..2068754 100644
 --- a/crates/rune/src/window/mod.rs
 +++ b/crates/rune/src/window/mod.rs
-@@ -111,7 +111,7 @@ pub(crate) use keyboard_dispatch::should_redraw_after_polled_keys;
+@@ -113,7 +113,7 @@ pub(crate) use keyboard_dispatch::should_redraw_after_polled_keys;
  pub(crate) use keyboard_dispatch::step_immediate_input_core;
  pub use pointer_dispatch::PointerDispatch;
  pub use resize_sync::ResizeSync;
@@ -550,7 +526,7 @@ index a7ee1c1..71115c4 100644
  pub use event_loop::run;
  #[cfg(test)]
 diff --git a/crates/rune/src/window/spec/erased.rs b/crates/rune/src/window/spec/erased.rs
-index 9decbb1..fdbf76b 100644
+index 66dd08e..854c053 100644
 --- a/crates/rune/src/window/spec/erased.rs
 +++ b/crates/rune/src/window/spec/erased.rs
 @@ -20,7 +20,7 @@ pub fn open_window<S: 'static>(spec: WindowSpec<S>) -> crate::WindowHandle {
@@ -562,7 +538,7 @@ index 9decbb1..fdbf76b 100644
      crate::platform::android::notify_opened();
      handle
  }
-@@ -97,7 +97,7 @@ impl AnyWindowSpec {
+@@ -111,7 +111,7 @@ impl AnyWindowSpec {
          self.0.start(inherited, cx)
      }
  
@@ -571,7 +547,7 @@ index 9decbb1..fdbf76b 100644
      pub(crate) fn into_android_page(self) -> crate::platform::android::stack::PageEntry {
          self.0.into_android_page()
      }
-@@ -132,7 +132,7 @@ trait ErasedWindow {
+@@ -147,7 +147,7 @@ trait ErasedWindow {
      fn has_dev_state(&self) -> bool;
      #[cfg(not(target_arch = "wasm32"))]
      fn start(self: Box<Self>, inherited: crate::tooling::Args, cx: crate::window::Start<'_>) -> Option<Box<dyn crate::window::AnyHost>>;
@@ -580,7 +556,7 @@ index 9decbb1..fdbf76b 100644
      fn into_android_page(self: Box<Self>) -> crate::platform::android::stack::PageEntry;
      #[cfg(target_arch = "wasm32")]
      fn into_web_island(self: Box<Self>) -> Result<crate::platform::web::PendingIsland, String>;
-@@ -190,7 +190,7 @@ impl<S: 'static> ErasedWindow for Erased<S> {
+@@ -206,7 +206,7 @@ impl<S: 'static> ErasedWindow for Erased<S> {
          let inherited = secondary_args(self.secondary, &self.spec.key, inherited);
          crate::window::start(self.spec, self.handle, !self.secondary, inherited, cx)
      }
@@ -589,7 +565,7 @@ index 9decbb1..fdbf76b 100644
      fn into_android_page(self: Box<Self>) -> crate::platform::android::stack::PageEntry {
          let Erased { spec, handle, secondary } = *self;
          crate::platform::android::stack::PageEntry::from_spec(spec, handle, secondary)
-@@ -260,7 +260,7 @@ impl<S: 'static> ErasedWindow for ErasedShared<S> {
+@@ -280,7 +280,7 @@ impl<S: 'static> ErasedWindow for ErasedShared<S> {
          let inherited = secondary_args(true, &self.spec.key, inherited);
          crate::window::start_shared(self.spec, self.shared_state, self.handle, inherited, cx)
      }
@@ -726,19 +702,6 @@ index 6a4528b..c2ff977 100644
          orbital_platform: { redox },
      }
  
-diff --git a/vendor/winit/src/platform_impl/linux/common/xkb/state.rs b/vendor/winit/src/platform_impl/linux/common/xkb/state.rs
-index b1704f2..ae710fb 100644
---- a/vendor/winit/src/platform_impl/linux/common/xkb/state.rs
-+++ b/vendor/winit/src/platform_impl/linux/common/xkb/state.rs
-@@ -26,7 +26,7 @@ struct ResolvedModMasks {
- impl ResolvedModMasks {
-     fn from_keymap(keymap: &XkbKeymap) -> Self {
-         let probe = unsafe { (XKBH.xkb_state_new)(keymap.as_ptr()) };
--        let mut mask_for = |name: &[u8]| -> Option<xkb::xkb_mod_mask_t> {
-+        let mask_for = |name: &[u8]| -> Option<xkb::xkb_mod_mask_t> {
-             let idx =
-                 unsafe { (XKBH.xkb_keymap_mod_get_index)(keymap.as_ptr(), name.as_ptr() as *const c_char) };
-             if idx == xkb::XKB_MOD_INVALID {
 diff --git a/vendor/winit/src/platform_impl/linux/mod.rs b/vendor/winit/src/platform_impl/linux/mod.rs
 index 88d8e56..6d70573 100644
 --- a/vendor/winit/src/platform_impl/linux/mod.rs
