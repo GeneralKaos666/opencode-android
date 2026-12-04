@@ -268,8 +268,9 @@ A dpkg-installed v1 is removed cleanly by apt instead. See
 
 ## Migrating from v1
 
-- Package path (default): `opencode` declares `Conflicts: opencode1` and
-  `Replaces: opencode1`, so apt removes a dpkg-installed v1 before installing.
+- Package path (default): apt replaces a dpkg-installed `opencode` in place.
+  The package also declares `Conflicts: opencode1` and
+  `Replaces: opencode1` for repositories that published v1 under that name.
 - Hand installs: this installer never silently overwrites a non-package
   `opencode`. Re-run with `--force` after removing the old command, or remove
   the old command first.

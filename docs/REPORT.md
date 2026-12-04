@@ -18,10 +18,10 @@ Result: `opencode v2.0.24-android-termux.1` with working TUI.
 
 ## 2. Starting point (verified first)
 
-Installed guysoft's prebuilt `opencode v1.0.2` (app `2.0.0-android-termux.1`,
+Installed guysoft's prebuilt `opencode2 v1.0.2` (app `2.0.0-android-termux.1`,
 Android linker `/system/bin/linker64`, SHA256-verified) via filesystem copy +
 native `dpkg -i` for the `ripgrep` dependency. Proved the shape of a working
-install: `$PREFIX/bin/opencode` wrapper + `$PREFIX/libexec/opencode/`.
+install: `$PREFIX/bin/opencode2` wrapper + `$PREFIX/libexec/opencode2/`.
 
 ## 3. Patches to upstream v2.0.24 (all in `patches/`)
 

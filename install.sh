@@ -64,10 +64,11 @@ die() {
 # Is $1 a binary/link managed by this project (and not a foreign/v1 install)?
 is_ours() {
     if [ -L "$1" ]; then
-        case "$(readlink "$1")" in
-            *opencode2*) return 0 ;;
-            *) return 1 ;;
-        esac
+        # The old package owned $PREFIX/bin/opencode as a link to our
+        # $PREFIX/bin/opencode2. Resolve the target: a foreign link that
+        # merely has "opencode2" somewhere in its path is not ours.
+        [ "$(readlink -f "$1" 2>/dev/null || true)" = "$PREFIX/bin/opencode2" ]
+        return
     fi
     [ -f "$1" ] || return 1
     grep -q "wrapper for OpenCode 2 CLI" "$1" 2>/dev/null

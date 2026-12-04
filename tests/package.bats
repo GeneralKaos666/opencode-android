@@ -42,7 +42,7 @@ PKG="$OUT/opencode-9.9.9-1-aarch64.pkg.tar.xz"
 @test "real deb is named opencode and replaces the old package" {
     run dpkg-deb -f "$DEB" Package
     assert_success
-    assert_contains "$output" "opencode"
+    [ "$output" = "opencode" ]
 
     run dpkg-deb -f "$DEB" Version
     assert_success
@@ -80,7 +80,7 @@ PKG="$OUT/opencode-9.9.9-1-aarch64.pkg.tar.xz"
 
     run dpkg-deb -f "$TRANS" Package
     assert_success
-    assert_contains "$output" "opencode2"
+    [ "$output" = "opencode2" ]
 
     run dpkg-deb -f "$TRANS" Version
     assert_success

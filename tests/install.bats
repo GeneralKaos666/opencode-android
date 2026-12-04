@@ -32,7 +32,7 @@ teardown() {
     assert_file_exists "$PREFIX_DIR/share/doc/opencode/LICENSE"
     assert_file_absent "$PREFIX_DIR/bin/opencode2"
 
-    # step [12] ran the installed wrapper, which exec'd the stub .bin
+    # step [11] ran the installed wrapper, which exec'd the stub .bin
     assert_contains "$output" "9.9.9-test"
     assert_contains "$output" "OpenCode installed successfully"
 }
@@ -157,6 +157,17 @@ teardown() {
     # the v1 file is untouched and nothing was laid down beside it
     assert_contains "$(cat "$PREFIX_DIR/bin/opencode")" "v1 opencode"
     assert_file_absent "$PREFIX_DIR/libexec"
+}
+
+@test "refuses a foreign symlink whose target contains opencode2" {
+    make_good_release
+    mkdir -p "$PREFIX_DIR/bin"
+    ln -s /opt/opencode2-v1/bin/opencode2 "$PREFIX_DIR/bin/opencode"
+
+    run_install_zip
+    assert_failure
+    assert_contains "$output" "already exists and is not managed by this installer"
+    [ -L "$PREFIX_DIR/bin/opencode" ]
 }
 
 @test "--zip replaces the old opencode2 symlink layout" {
