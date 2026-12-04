@@ -164,7 +164,7 @@ fi
             # redirector serves it): pool/main/opencode/foo.deb
             rel="pool/$COMPONENT/$(dpkg-deb -f "$deb" Package)/$(basename "$deb")"
             for field in Package Version Architecture Maintainer Installed-Size \
-                    Depends Conflicts Replaces Section Priority Homepage Description; do
+                    Depends Conflicts Breaks Replaces Section Priority Homepage Description; do
                 val="$(dpkg-deb -f "$deb" "$field" 2>/dev/null || true)"
                 [ -n "$val" ] || continue
                 # Multi-line Description comes last in practice; dpkg-deb -f

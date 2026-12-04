@@ -34,8 +34,9 @@ Architecture: aarch64
 Maintainer: opencode-android <noreply@example.com>
 Installed-Size: 42
 Depends: ripgrep, libc++
-Conflicts: opencode, opencode1
-Replaces: opencode, opencode1
+Conflicts: opencode1
+Breaks: opencode2 (<< $ver-1)
+Replaces: opencode1
 Section: utils
 Priority: optional
 Description: test deb $ver
@@ -84,6 +85,9 @@ run_apt_repo() {
     local deb="$SCRATCH/repo/pool/main/opencode/opencode_9.9.9-1_aarch64.deb"
     assert_contains "$(cat "$bindir/Packages")" "Size: $(stat -c%s "$deb")"
     assert_contains "$(cat "$bindir/Packages")" "SHA256: $(sha256sum < "$deb" | awk '{print $1}')"
+    # relation fields must survive: apt needs Breaks to resolve the rename
+    assert_contains "$(cat "$bindir/Packages")" "Depends: ripgrep, libc++"
+    assert_contains "$(cat "$bindir/Packages")" "Breaks: opencode2 (<< 9.9.9-1)"
 
     # compressed indexes exist and Release pins their digests
     assert_file_exists "$bindir/Packages.gz"

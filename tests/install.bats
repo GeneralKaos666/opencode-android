@@ -159,6 +159,23 @@ teardown() {
     assert_file_absent "$PREFIX_DIR/libexec"
 }
 
+@test "--zip replaces the old opencode2 symlink layout" {
+    make_good_release
+    mkdir -p "$PREFIX_DIR/bin" "$PREFIX_DIR/libexec/opencode2"
+    write_test_wrapper "$PREFIX_DIR/bin/opencode2"
+    write_stub_cli "$PREFIX_DIR/libexec/opencode2/opencode2.bin" "old-version"
+    ln -sf opencode2 "$PREFIX_DIR/bin/opencode"
+
+    run_install_zip
+    assert_success
+
+    [ ! -L "$PREFIX_DIR/bin/opencode" ]
+    assert_executable "$PREFIX_DIR/bin/opencode"
+    assert_file_exists "$PREFIX_DIR/libexec/opencode/opencode.bin"
+    assert_file_absent "$PREFIX_DIR/bin/opencode2"
+    assert_file_absent "$PREFIX_DIR/libexec/opencode2"
+}
+
 @test "--zip --force replaces a foreign opencode" {
     make_good_release
     make_foreign_opencode

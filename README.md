@@ -151,7 +151,8 @@ the other way round.
 Existing `opencode2` installs migrate automatically. The repository serves an
 `opencode2` transition package that depends on `opencode`, so `pkg upgrade`
 replaces the old command with `opencode`. The transition package installs no
-files of its own.
+files of its own and carries one revision above the TUI package, so a forced
+same-version rebuild still migrates.
 
 ### Zip and pacman installs
 

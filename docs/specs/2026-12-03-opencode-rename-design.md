@@ -66,16 +66,23 @@ The real package control fields:
 ```
 Package: opencode
 Conflicts: opencode1
-Breaks: opencode2 (<< <ver>-<rev>)
-Replaces: opencode2 (<< <ver>-<rev>), opencode1
+Breaks: opencode2 (<< <ver>-<rev+1>)
+Replaces: opencode2 (<< <ver>-<rev+1>), opencode1
 ```
 
 The transition package control fields:
 
 ```
 Package: opencode2
+Version: <ver>-<rev+1>
 Depends: opencode (= <ver>-<rev>)
 ```
+
+The transition package carries one Debian revision above the real package.
+That keeps it above an old real `opencode2` built from the same upstream tag
+and revision, so a forced same-version republish still migrates. The real
+package's `Breaks`/`Replaces` use the same bound, which lets the new alias at
+that revision coexist while the old real package is replaced.
 
 Because the transition package keeps the `opencode2` name and depends on the
 real package, a plain `pkg upgrade` upgrades the old real `opencode2` to the

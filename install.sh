@@ -109,6 +109,18 @@ stop_ours() {
     fi
 }
 
+# Remove the old command and runtime from a previous opencode2 install. Only
+# touch the wrapper this project wrote; never delete another package's binary.
+cleanup_old_layout() {
+    if [ -f "$PREFIX/bin/opencode2" ] &&
+        grep -q "wrapper for OpenCode 2 CLI" "$PREFIX/bin/opencode2" 2>/dev/null; then
+        rm -f "$PREFIX/bin/opencode2" || true
+    fi
+    if [ -e "$PREFIX/libexec/opencode2/opencode2.bin" ]; then
+        rm -rf "$PREFIX/libexec/opencode2" || true
+    fi
+}
+
 # ── package-manager path ─────────────────────────────────────────────
 install_apt() {
     command -v pkg >/dev/null 2>&1 ||
@@ -307,12 +319,16 @@ Nothing was installed."
     echo "[9] Stopping existing OpenCode..."
 
     stop_ours
+    cleanup_old_layout
 
     sleep 1
 
     echo "[10] Installing (command: opencode)..."
 
     mkdir -p "$PREFIX/bin" "$PREFIX/libexec/opencode"
+    # A previous install made bin/opencode a symlink to opencode2. Remove it
+    # first: cp would otherwise write through the link and leave it in place.
+    rm -f "$PREFIX/bin/opencode"
     cp -f opencode "$PREFIX/bin/opencode"
     chmod 755 "$PREFIX/bin/opencode"
     cp -f opencode.bin "$PREFIX/libexec/opencode/opencode.bin"

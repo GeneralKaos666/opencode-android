@@ -22,6 +22,9 @@ VER="${UPSTREAM_TAG#v}"
 # offer nothing.
 VERSION_SUFFIX="${VERSION_SUFFIX:-1}"
 case "$VERSION_SUFFIX" in ''|*[!0-9]*|0) echo "VERSION_SUFFIX must be a positive integer" >&2; exit 1 ;; esac
+# The transition package must sort above the old real opencode2 package even
+# when both are built from the same upstream tag and revision.
+TRANS_SUFFIX=$((VERSION_SUFFIX + 1))
 
 CLI_BIN="$WORKSPACE/dist/cli/cli-linux-arm64-android/bin/opencode"
 test -x "$CLI_BIN" || { echo "missing CLI binary: $CLI_BIN" >&2; exit 1; }
@@ -112,8 +115,8 @@ Maintainer: opencode-android <noreply@example.com>
 Installed-Size: ${INSTALLED_SIZE}
 Depends: ripgrep, libc++
 Conflicts: opencode1
-Breaks: opencode2 (<< ${VER}-${VERSION_SUFFIX})
-Replaces: opencode2 (<< ${VER}-${VERSION_SUFFIX}), opencode1
+Breaks: opencode2 (<< ${VER}-${TRANS_SUFFIX})
+Replaces: opencode2 (<< ${VER}-${TRANS_SUFFIX}), opencode1
 Section: utils
 Priority: optional
 Homepage: https://github.com/anomalyco/opencode
@@ -219,14 +222,14 @@ ls -lh "$DEB"
 
 # Transition alias: keeps the old package name so `pkg upgrade` migrates users
 # to `opencode` through a normal dependency. It installs no files.
-TRANSDEB="$OUT/opencode2_${VER}-${VERSION_SUFFIX}_aarch64.deb"
+TRANSDEB="$OUT/opencode2_${VER}-${TRANS_SUFFIX}_aarch64.deb"
 TRANSDIR="$WORK/transition"
 rm -rf "$TRANSDIR"
 mkdir -p "$TRANSDIR/DEBIAN"
 chmod 755 "$TRANSDIR/DEBIAN"
 cat > "$TRANSDIR/DEBIAN/control" <<TEOF
 Package: opencode2
-Version: ${VER}-${VERSION_SUFFIX}
+Version: ${VER}-${TRANS_SUFFIX}
 Architecture: aarch64
 Maintainer: opencode-android <noreply@example.com>
 Installed-Size: 0
