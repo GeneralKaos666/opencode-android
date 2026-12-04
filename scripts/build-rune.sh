@@ -28,7 +28,7 @@ if ! command -v rustc >/dev/null 2>&1; then
     echo "rustc not found" >&2
     exit 1
 fi
-if ! rustc --print target-list | grep -qx "$TARGET"; then
+if ! rustc --print target-list | grep -x "$TARGET" >/dev/null; then
     echo "unsupported Rust target: $TARGET" >&2
     exit 1
 fi

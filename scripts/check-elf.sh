@@ -85,17 +85,17 @@ for f in "${FILES[@]}"; do
         echo "  (no DT_NEEDED)"
     fi
 
-    if [ "$NO_GLIBC" = 1 ] && printf '%s\n' "$NEED" | grep -qE 'libc\.so\.6|libm\.so\.6'; then
+    if [ "$NO_GLIBC" = 1 ] && printf '%s\n' "$NEED" | grep -E 'libc\.so\.6|libm\.so\.6' >/dev/null; then
         die "glibc library needed by $f — glibc-ism leaked into an android artifact:
 $NEED"
     fi
 
-    if [ "$NO_MUSL" = 1 ] && printf '%s\n' "$NEED" | grep -qE 'libc\.musl|ld-musl'; then
+    if [ "$NO_MUSL" = 1 ] && printf '%s\n' "$NEED" | grep -E 'libc\.musl|ld-musl' >/dev/null; then
         die "musl library needed by $f — musl-linked artifact cannot load on bionic:
 $NEED"
     fi
 
-    if [ "$NO_ERRNO" = 1 ] && "$NM_BIN" -D -u "$f" 2>/dev/null | grep -q __errno_location; then
+    if [ "$NO_ERRNO" = 1 ] && "$NM_BIN" -D -u "$f" 2>/dev/null | grep __errno_location >/dev/null; then
         die "undefined __errno_location in $f — musl errno shim leaked into the bionic build"
     fi
     if [ "$NO_GLIBC" = 1 ] || [ "$NO_MUSL" = 1 ] || [ "$NO_ERRNO" = 1 ] || [ -n "$ARCH" ]; then

@@ -72,7 +72,7 @@ fi
 
 # Refuse a directory with no suites instead of letting bats exit 0 on 0 tests.
 for t in "${TARGETS[@]}"; do
-    if [ -d "$t" ] && ! find "$t" -name '*.bats' -print -quit | grep -q .; then
+    if [ -d "$t" ] && ! find "$t" -name '*.bats' -print -quit | grep . >/dev/null; then
         echo "FAILED: no .bats files under: $t" >&2
         exit 1
     fi

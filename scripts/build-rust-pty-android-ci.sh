@@ -62,7 +62,7 @@ ls -lh "$OUT/librust_pty_arm64.so"
 echo "==> verify bionic (no glibc NEEDED)"
 if command -v readelf >/dev/null 2>&1; then READELF=readelf; else READELF=llvm-readelf; fi
 "$READELF" -d "$OUT/librust_pty_arm64.so" | grep NEEDED
-if "$READELF" -d "$OUT/librust_pty_arm64.so" | grep -q "libc.so.6"; then
+if "$READELF" -d "$OUT/librust_pty_arm64.so" | grep "libc.so.6" >/dev/null; then
   echo "glibc-linked cdylib leaked into android build" >&2; exit 1
 fi
 echo "librust_pty android artifact OK"

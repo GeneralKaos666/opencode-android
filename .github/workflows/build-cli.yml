@@ -141,7 +141,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/oven-sh/bun/releases/tags/bun-v${BUN_VERSION}" | \
-            grep -q "bun-linux-aarch64-android.zip" || \
+            grep "bun-linux-aarch64-android.zip" >/dev/null || \
             { echo "bun v${BUN_VERSION} has no android base binary" >&2; exit 1; }
 
       - name: Clone upstream + apply patches
