@@ -21,7 +21,7 @@ HOST_SH="#!$(command -v sh)"
 # "<anything>android<anything>aarch64<anything>.zip", so the decoys below must
 # contain android but never aarch64.
 FIXTURE_TAG="v2.0.99-android"
-FIXTURE_ZIP="opencode2-v2.0.99-android-aarch64.zip"
+FIXTURE_ZIP="opencode-v2.0.99-android-aarch64.zip"
 
 # ── sandbox ────────────────────────────────────────────────────────────
 make_sandbox() {
@@ -31,14 +31,14 @@ make_sandbox() {
     PREFIX_DIR="$SANDBOX/prefix"
     mkdir -p "$STUBS" "$FIXTURE_DIR" "$PREFIX_DIR" "$SANDBOX/tmp"
     write_curl_stub
-    write_pkg_stub      # `pkg update` is a no-op; `pkg install opencode2`
+    write_pkg_stub      # `pkg update` is a no-op; `pkg install opencode`
                         # lays the fixture package into the sandbox $PREFIX
     write_noop_stub pkill   # must never kill a real serve daemon
     write_noop_stub sleep   # keep the suite fast
-    # Files the pkg stub installs for `pkg install opencode2`.
+    # Files the pkg stub installs for `pkg install opencode`.
     mkdir -p "$FIXTURE_DIR/pkgfiles"
-    write_test_wrapper "$FIXTURE_DIR/pkgfiles/opencode2"
-    write_stub_cli "$FIXTURE_DIR/pkgfiles/opencode2.bin" "9.9.9-test"
+    write_test_wrapper "$FIXTURE_DIR/pkgfiles/opencode"
+    write_stub_cli "$FIXTURE_DIR/pkgfiles/opencode.bin" "9.9.9-test"
     printf 'fake repository key\n' > "$FIXTURE_DIR/opencode-android.gpg"
 }
 
@@ -96,23 +96,22 @@ EOF
 }
 
 # Test double for pkg: dependency installs and `pkg update` are no-ops, but
-# `pkg install ... opencode2` lays the fixture package files into $PREFIX —
-# mirroring what the real deb owns (wrapper, .bin, command link, license).
+# `pkg install ... opencode` lays the fixture package files into $PREFIX —
+# mirroring what the real deb owns (wrapper, .bin, license).
 write_pkg_stub() {
     cat > "$STUBS/pkg" <<'EOF'
 #!/bin/sh
 if [ "${1:-}" != install ]; then exit 0; fi
 shift
 for a in "$@"; do
-    case "$a" in opencode2) do_install=1 ;; esac
+    case "$a" in opencode) do_install=1 ;; esac
 done
 if [ "${do_install:-0}" = 1 ]; then
-    mkdir -p "$PREFIX/bin" "$PREFIX/libexec/opencode2" "$PREFIX/share/doc/opencode2"
-    cp "$FIXTURE_DIR/pkgfiles/opencode2" "$PREFIX/bin/opencode2"
-    cp "$FIXTURE_DIR/pkgfiles/opencode2.bin" "$PREFIX/libexec/opencode2/opencode2.bin"
-    chmod 755 "$PREFIX/bin/opencode2" "$PREFIX/libexec/opencode2/opencode2.bin"
-    ln -sf opencode2 "$PREFIX/bin/opencode"
-    printf 'MIT test license\n' > "$PREFIX/share/doc/opencode2/LICENSE"
+    mkdir -p "$PREFIX/bin" "$PREFIX/libexec/opencode" "$PREFIX/share/doc/opencode"
+    cp "$FIXTURE_DIR/pkgfiles/opencode" "$PREFIX/bin/opencode"
+    cp "$FIXTURE_DIR/pkgfiles/opencode.bin" "$PREFIX/libexec/opencode/opencode.bin"
+    chmod 755 "$PREFIX/bin/opencode" "$PREFIX/libexec/opencode/opencode.bin"
+    printf 'MIT test license\n' > "$PREFIX/share/doc/opencode/LICENSE"
 fi
 exit 0
 EOF
@@ -132,8 +131,8 @@ make_release_fixture() {
     printf '[ { "tag_name": "%s" } ]\n' "$FIXTURE_TAG" > "$FIXTURE_DIR/releases.json"
     {
         printf '{\n "tag_name": "%s",\n "assets": [\n' "$FIXTURE_TAG"
-        printf '  { "name": "opencode2-2.0.99-android-armv7.zip" },\n'
-        printf '  { "name": "opencode2-2.0.99-armv7.zip" },\n'
+        printf '  { "name": "opencode-2.0.99-android-armv7.zip" },\n'
+        printf '  { "name": "opencode-2.0.99-armv7.zip" },\n'
         printf '  { "name": "SHA256SUMS" }'
         if [ -n "$zip" ]; then printf ',\n  { "name": "%s" }' "$zip"; fi
         printf '\n ]\n}\n'
@@ -141,17 +140,17 @@ make_release_fixture() {
 }
 
 # A runnable fake release zip: wrapper + stub CLI + license.
-# Second arg "no-bin" omits opencode2.bin (for the corrupt-archive test).
+# Second arg "no-bin" omits opencode.bin (for the corrupt-archive test).
 make_fake_zip() {
     local zip_path="$1" with_bin="${2:-yes}"
     local src="$SANDBOX/zip-src"
     rm -rf "$src"
     mkdir -p "$src"
-    write_test_wrapper "$src/opencode2"
-    write_stub_cli "$src/opencode2.bin" "9.9.9-test"
+    write_test_wrapper "$src/opencode"
+    write_stub_cli "$src/opencode.bin" "9.9.9-test"
     printf 'MIT test license\n' > "$src/LICENSE"
-    local files=(opencode2 LICENSE)
-    [ "$with_bin" = yes ] && files+=(opencode2.bin)
+    local files=(opencode LICENSE)
+    [ "$with_bin" = yes ] && files+=(opencode.bin)
     (cd "$src" && zip -q -9 "$zip_path" "${files[@]}")
 }
 
@@ -162,28 +161,27 @@ make_good_release() {
     (cd "$FIXTURE_DIR" && sha256sum "$FIXTURE_ZIP" > SHA256SUMS)
 }
 
-# install.sh rewrites this wrapper with sed when --cmd differs from opencode2,
-# and is_ours() greps for the "wrapper for OpenCode 2 CLI" marker — so the
+# is_ours() greps for the "wrapper for OpenCode 2 CLI" marker — so the
 # stand-in must carry the same tokens as the real wrapper in package.sh.
 write_test_wrapper() {
     cat > "$1" <<EOF
 $HOST_SH
-# opencode2 - wrapper for OpenCode 2 CLI on Android/Termux (test stand-in;
+# opencode - wrapper for OpenCode 2 CLI on Android/Termux (test stand-in;
 # mirrors the wrapper scripts/package.sh generates)
 set -eu
 SELF="\$(readlink -f "\$0" 2>/dev/null || echo "\$0")"
 DIR="\$(CDPATH= cd -- "\$(dirname "\$SELF")" && pwd)"
 export PREFIX="\${PREFIX:-/data/data/com.termux/files/usr}"
 for candidate in \\
-    "\$DIR/../libexec/opencode2/opencode2.bin" \\
-    "\$PREFIX/libexec/opencode2/opencode2.bin" \\
-    "\$DIR/opencode2.bin"
+    "\$DIR/../libexec/opencode/opencode.bin" \\
+    "\$PREFIX/libexec/opencode/opencode.bin" \\
+    "\$DIR/opencode.bin"
 do
     if [ -x "\$candidate" ]; then
         exec "\$candidate" "\$@"
     fi
 done
-echo "opencode2: error: could not find opencode2.bin" >&2
+echo "opencode: error: could not find opencode.bin" >&2
 exit 127
 EOF
     chmod 755 "$1"

@@ -6,15 +6,10 @@
 #
 # Default: registers the signed APT repository
 # (https://generalkaos666.github.io/opencode-android) and installs/upgrades the
-# opencode2 package with the system package manager. Later updates then
+# opencode package with the system package manager. Later updates then
 # arrive through `pkg upgrade`, like any other program.
 #
 # Options (append after the command):
-#   --cmd opencode     install ONLY as `opencode` (run from just that command;
-#                      no opencode2 name, no symlink; implies --zip because
-#                      the deb always ships opencode2 + the opencode link)
-#   --cmd opencode2    default: install opencode2 + link opencode -> opencode2
-#   --no-link          never touch $PREFIX/bin/opencode (implies --zip)
 #   --force            replace an existing opencode this installer doesn't manage
 #   --apt              force the package-manager path (default)
 #   --zip              legacy direct-download path (zip asset + SHA256SUMS check)
@@ -30,8 +25,6 @@ APT_KEY_URL="${APT_KEY_URL:-$APT_ROOT/opencode-android.gpg}"
 APT_KEY_FALLBACK="https://raw.githubusercontent.com/${REPO}/master/apt/opencode-android.gpg"
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 
-CMD="${OPENCODE_CMD:-opencode2}"
-LINK=1
 FORCE="${OPENCODE_FORCE:-0}"
 VERIFY=1
 METHOD="auto"
@@ -43,20 +36,11 @@ opencode-android installer
 Usage: install.sh [options]
 
 Options:
-  --cmd NAME    Which command to install: 'opencode2' (default) or 'opencode'.
-                '--cmd opencode' installs the program so it runs from just
-                the `opencode` command — no opencode2 name, no symlink
-                (uses the --zip path; the deb always ships both names).
-  --link        Create/refresh the `opencode` -> `opencode2` symlink
-                (default for --cmd opencode2).
-  --no-link     Install opencode2 but never touch $PREFIX/bin/opencode
-                (use when a v1 `opencode` should keep working; uses --zip).
   --force       Replace an existing $PREFIX/bin/opencode that this installer
-                does not manage (e.g. a v1 install). Without this flag such a
-                file is left untouched and v2 stays available as `opencode2`.
+                does not manage (e.g. a v1 install).
   --apt         Install through the system package manager (default):
                 registers the signed APT repository and runs
-                `pkg install opencode2`. Later updates arrive via `pkg upgrade`.
+                `pkg install opencode`. Later updates arrive via `pkg upgrade`.
   --zip         Legacy path instead: download the release zip, verify it
                 against SHA256SUMS, and copy the files by hand.
   --no-verify   (zip only) Skip SHA256SUMS verification. The installer
@@ -64,13 +48,11 @@ Options:
                 emergency.
   -h, --help    Show this help.
 
-Environment: OPENCODE_CMD (same as --cmd), OPENCODE_FORCE=1 (same as --force).
+Environment: OPENCODE_FORCE=1 (same as --force).
 
 Examples:
-  install.sh                      # opencode2 via pkg (default) + opencode symlink
+  install.sh                      # opencode via pkg (default)
   install.sh --zip                # same layout, direct download instead of pkg
-  install.sh --cmd opencode       # just the `opencode` command (zip path)
-  install.sh --no-link            # opencode2 only, leave v1's opencode alone
 EOF
 }
 
@@ -103,12 +85,6 @@ owner_of() {
 # ── options ────────────────────────────────────────────────────────────
 while [ $# -gt 0 ]; do
     case "$1" in
-        --cmd)
-            [ $# -ge 2 ] || die "--cmd needs a value (opencode|opencode2)"
-            CMD="$2"; shift 2 ;;
-        --cmd=*) CMD="${1#--cmd=}"; shift ;;
-        --link) LINK=1; shift ;;
-        --no-link) LINK=0; shift ;;
         --force) FORCE=1; shift ;;
         --apt) METHOD="apt"; shift ;;
         --zip) METHOD="zip"; shift ;;
@@ -118,27 +94,8 @@ while [ $# -gt 0 ]; do
     esac
 done
 
-case "$CMD" in
-    opencode|opencode2) ;;
-    *) die "--cmd must be 'opencode' or 'opencode2' (got '$CMD')" ;;
-esac
-
-# The deb always ships opencode2 + the opencode link, so single-name and
-# no-link installs can only come from the zip path.
-if [ "$METHOD" = "apt" ]; then
-    if [ "$CMD" = "opencode" ]; then
-        die "--cmd opencode needs --zip (the deb always ships opencode2 + the opencode link)"
-    fi
-    if [ "$LINK" = 0 ]; then
-        die "--no-link needs --zip (the deb always ships the opencode link)"
-    fi
-elif [ "$METHOD" = "auto" ]; then
-    if [ "$CMD" = "opencode" ] || [ "$LINK" = 0 ]; then
-        echo "(note: --cmd $CMD / --no-link uses the direct-download path)"
-        METHOD="zip"
-    else
-        METHOD="apt"
-    fi
+if [ "$METHOD" = "auto" ]; then
+    METHOD="apt"
 fi
 
 stop_ours() {
@@ -170,8 +127,6 @@ install_apt() {
         else
             die "$L already exists and is not managed by this installer.
 Options:
-  • install without touching it:         install.sh --zip --no-link
-    (v2 then runs as \`opencode2\`)
   • replace it with this build:          install.sh --force
 Nothing was installed."
         fi
@@ -206,13 +161,13 @@ Nothing was installed."
     stop_ours
     sleep 1
 
-    echo "[5] Installing opencode2 (re-run any time to update)..."
+    echo "[5] Installing opencode (re-run any time to update)..."
 
-    pkg install -y opencode2
+    pkg install -y opencode
 
     echo "[6] Verifying..."
 
-    "$PREFIX/bin/opencode2" --version
+    "$PREFIX/bin/opencode" --version
 
     echo
     echo "================================"
@@ -220,19 +175,19 @@ Nothing was installed."
     echo "================================"
     echo
     echo "Installed (package manager):"
-    echo "  $PREFIX/bin/opencode2"
-    echo "  $PREFIX/bin/opencode -> opencode2"
+    echo "  $PREFIX/bin/opencode"
+    echo "  $PREFIX/libexec/opencode/opencode.bin"
     echo "  repository: $APT_ROOT"
     echo
     echo "Update later like any other program:"
     echo "  pkg upgrade"
     echo
     echo "Uninstall:"
-    echo "  pkg uninstall opencode2"
+    echo "  pkg uninstall opencode"
     echo
     echo "Run:"
-    echo "  opencode2 auth   # connect a provider (or: opencode auth)"
-    echo "  opencode2        # TUI (or: opencode)"
+    echo "  opencode auth   # connect a provider"
+    echo "  opencode        # TUI"
 }
 
 # ── direct-download path (legacy) ────────────────────────────────────
@@ -325,40 +280,27 @@ The download is corrupt or was tampered with; nothing was installed."
 
     unzip -o "$ZIP"
 
-    if [ ! -f opencode2 ]; then
-        die "opencode2 not found in archive"
+    if [ ! -f opencode ]; then
+        die "opencode not found in archive"
     fi
 
-    if [ ! -f opencode2.bin ]; then
-        die "opencode2.bin not found in archive"
+    if [ ! -f opencode.bin ]; then
+        die "opencode.bin not found in archive"
     fi
 
     # ── guard: never silently clobber a command we don't own (e.g. v1) ─────
-    TARGET="$PREFIX/bin/$CMD"
+    TARGET="$PREFIX/bin/opencode"
     if { [ -e "$TARGET" ] || [ -L "$TARGET" ]; } && ! is_ours "$TARGET"; then
         OWNER=$(owner_of "$TARGET")
         if [ "$FORCE" = 1 ]; then
             echo "WARNING: replacing existing $TARGET (--force)"
             if [ -n "$OWNER" ]; then echo "  it was provided by: $OWNER"; fi
         else
-            if [ "$CMD" = "opencode" ]; then
-                die "$TARGET already exists and is not managed by this installer.
+            die "$TARGET already exists and is not managed by this installer.
 ${OWNER:+  It is provided by: $OWNER}
 Options:
-  • replace it with this build:          install.sh --cmd opencode --force
-  • keep it and install v2 under
-    a different command name:            install.sh --cmd opencode2 --no-link
-    (v2 then runs as \`opencode2\`)
-Nothing was installed."
-            else
-                die "$TARGET already exists and is not managed by this installer.
-${OWNER:+  It is provided by: $OWNER}
-Options:
-  • install without touching it:         install.sh --no-link
   • replace it with this build:          install.sh --force
-  • install v2 under a single command:   install.sh --cmd opencode
 Nothing was installed."
-            fi
         fi
     fi
 
@@ -368,63 +310,23 @@ Nothing was installed."
 
     sleep 1
 
-    echo "[10] Installing (command: $CMD)..."
+    echo "[10] Installing (command: opencode)..."
 
-    mkdir -p "$PREFIX/bin"
-    mkdir -p "$PREFIX/libexec/$CMD"
-
-    # The shipped wrapper is named opencode2; rewrite its internal paths when the
-    # user asked for a different command name (--cmd opencode).
-    sed -e "s/opencode2\.bin/${CMD}.bin/g" \
-        -e "s|libexec/opencode2|libexec/${CMD}|g" \
-        -e "s/opencode2: error/${CMD}: error/g" \
-        -e "s/# opencode2 - wrapper/# ${CMD} - wrapper/g" \
-        opencode2 > "$PREFIX/bin/$CMD"
-    chmod 755 "$PREFIX/bin/$CMD"
-    cp -f opencode2.bin "$PREFIX/libexec/$CMD/$CMD.bin"
-    chmod 755 "$PREFIX/libexec/$CMD/$CMD.bin"
+    mkdir -p "$PREFIX/bin" "$PREFIX/libexec/opencode"
+    cp -f opencode "$PREFIX/bin/opencode"
+    chmod 755 "$PREFIX/bin/opencode"
+    cp -f opencode.bin "$PREFIX/libexec/opencode/opencode.bin"
+    chmod 755 "$PREFIX/libexec/opencode/opencode.bin"
 
     # Ship the license alongside the binary (present in release zips).
     if [ -f LICENSE ]; then
-        mkdir -p "$PREFIX/share/doc/$CMD"
-        cp -f LICENSE "$PREFIX/share/doc/$CMD/"
+        mkdir -p "$PREFIX/share/doc/opencode"
+        cp -f LICENSE "$PREFIX/share/doc/opencode/"
     fi
 
-    echo "[11] Linking 'opencode'..."
+    echo "[11] Verifying..."
 
-    LINK_STATE="not requested"
-    if [ "$CMD" = "opencode" ]; then
-        LINK_STATE="runs directly as 'opencode' (no symlink)"
-    elif [ "$LINK" = 0 ]; then
-        LINK_STATE="skipped (--no-link)"
-    else
-        L="$PREFIX/bin/opencode"
-        if { [ -e "$L" ] || [ -L "$L" ]; } && ! is_ours "$L"; then
-            if [ "$FORCE" = 1 ]; then
-                OWNER=$(owner_of "$L")
-                echo "WARNING: replacing existing $L (--force)"
-                if [ -n "$OWNER" ]; then echo "  it was provided by: $OWNER"; fi
-                ln -sf "$TARGET" "$L"
-                LINK_STATE="replaced (--force)"
-            else
-                LINK_STATE="left untouched (existing '$L' is not ours)"
-                echo
-                echo "  NOTE: $L exists and was left alone (likely a v1 install)."
-                echo "  v2 is installed and runs as:  opencode2"
-                echo "  To make \`opencode\` run v2 instead:"
-                echo "    • remove the old command first (e.g. pkg uninstall <package>),"
-                echo "      or re-run with --force to replace it,"
-                echo "    • or re-run with --no-link to keep both as-is."
-            fi
-        else
-            ln -sf "$TARGET" "$L"
-            LINK_STATE="created ($L -> opencode2)"
-        fi
-    fi
-
-    echo "[12] Verifying..."
-
-    "$PREFIX/bin/$CMD" --version
+    "$PREFIX/bin/opencode" --version
 
     echo
     echo "================================"
@@ -432,25 +334,17 @@ Nothing was installed."
     echo "================================"
     echo
     echo "Installed:"
-    echo "  $PREFIX/bin/$CMD"
-    echo "  $PREFIX/libexec/$CMD/$CMD.bin"
-    if [ "$CMD" = "opencode2" ]; then
-        echo "  symlink opencode: $LINK_STATE"
-    else
-        echo "  opencode link: $LINK_STATE"
-    fi
+    echo "  $PREFIX/bin/opencode"
+    echo "  $PREFIX/libexec/opencode/opencode.bin"
     echo
     echo "Uninstall:"
-    echo "  rm -f  $PREFIX/bin/$CMD"
-    echo "  rm -rf $PREFIX/libexec/$CMD"
-    echo "  rm -f  $PREFIX/share/doc/$CMD/LICENSE"
-    if [ "$CMD" = "opencode2" ]; then
-        echo "  rm -f  $PREFIX/bin/opencode   # only if it points to opencode2"
-    fi
+    echo "  rm -f  $PREFIX/bin/opencode"
+    echo "  rm -rf $PREFIX/libexec/opencode"
+    echo "  rm -f  $PREFIX/share/doc/opencode/LICENSE"
     echo
     echo "Run:"
-    echo "  $CMD auth   # connect a provider"
-    echo "  $CMD        # TUI"
+    echo "  opencode auth   # connect a provider"
+    echo "  opencode        # TUI"
 }
 
 case "$METHOD" in

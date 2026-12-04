@@ -29,24 +29,24 @@ setup() {
     FLAT="$BATS_FILE_TMPDIR/flat"
     rm -rf "$FLAT"
     mkdir -p "$FLAT"
-    unzip -q "$BATS_FILE_TMPDIR/out/opencode2-9.9.9-android-aarch64.zip" -d "$FLAT"
+    unzip -q "$BATS_FILE_TMPDIR/out/opencode-9.9.9-android-aarch64.zip" -d "$FLAT"
     PREFIX_SANDBOX="$BATS_FILE_TMPDIR/prefix"
     rm -rf "$PREFIX_SANDBOX"
     mkdir -p "$PREFIX_SANDBOX"
 }
 
-@test "zip contains only opencode2, opencode2.bin and LICENSE (no sidecar libs)" {
-    run unzip -Z1 "$BATS_FILE_TMPDIR/out/opencode2-9.9.9-android-aarch64.zip"
+@test "zip contains only opencode, opencode.bin and LICENSE (no sidecar libs)" {
+    run unzip -Z1 "$BATS_FILE_TMPDIR/out/opencode-9.9.9-android-aarch64.zip"
     assert_success
     [ "$(printf '%s\n' "$output" | awk 'NF' | sort | tr '\n' ' ')" = \
-        "LICENSE opencode2 opencode2.bin " ]
+        "LICENSE opencode opencode.bin " ]
 }
 
 @test "wrapper targets Termux sh and carries no runtime hacks" {
-    [ "$(head -n 1 "$FLAT/opencode2")" = "#!/data/data/com.termux/files/usr/bin/sh" ]
+    [ "$(head -n 1 "$FLAT/opencode")" = "#!/data/data/com.termux/files/usr/bin/sh" ]
 
     local body
-    body="$(cat "$FLAT/opencode2")"
+    body="$(cat "$FLAT/opencode")"
     assert_contains "$body" "wrapper for OpenCode 2 CLI"
     assert_contains "$body" 'LD_LIBRARY_PATH'   # watcher needs $PREFIX/lib
     assert_not_contains "$body" "LD_PRELOAD"
@@ -54,47 +54,47 @@ setup() {
     assert_not_contains "$body" "OTUI_ASSET_ROOT"
     assert_contains "$body" "OPENCODE_DISABLE_FFF=1"
 
-    run sh -n "$FLAT/opencode2"
+    run sh -n "$FLAT/opencode"
     assert_success
 }
 
 @test "wrapper resolves a .bin lying next to it (flat zip layout)" {
     # PREFIX pinned to an empty dir so only the flat candidate can win
-    run env PREFIX="$PREFIX_SANDBOX" sh "$FLAT/opencode2" --version
+    run env PREFIX="$PREFIX_SANDBOX" sh "$FLAT/opencode" --version
     assert_success
     assert_contains "$output" "9.9.9-test"
 }
 
 @test "wrapper resolves the installed libexec layout" {
-    mkdir -p "$PREFIX_SANDBOX/bin" "$PREFIX_SANDBOX/libexec/opencode2"
-    cp "$FLAT/opencode2" "$PREFIX_SANDBOX/bin/opencode2"
-    cp "$FLAT/opencode2.bin" "$PREFIX_SANDBOX/libexec/opencode2/opencode2.bin"
-    rm "$FLAT/opencode2" "$FLAT/opencode2.bin"   # nothing flat may satisfy it
+    mkdir -p "$PREFIX_SANDBOX/bin" "$PREFIX_SANDBOX/libexec/opencode"
+    cp "$FLAT/opencode" "$PREFIX_SANDBOX/bin/opencode"
+    cp "$FLAT/opencode.bin" "$PREFIX_SANDBOX/libexec/opencode/opencode.bin"
+    rm "$FLAT/opencode" "$FLAT/opencode.bin"   # nothing flat may satisfy it
 
-    run sh "$PREFIX_SANDBOX/bin/opencode2" --version
+    run sh "$PREFIX_SANDBOX/bin/opencode" --version
     assert_success
     assert_contains "$output" "9.9.9-test"
 }
 
-@test "wrapper falls back to \$PREFIX/libexec/opencode2" {
+@test "wrapper falls back to \$PREFIX/libexec/opencode" {
     mkdir -p "$BATS_FILE_TMPDIR/lonely"
-    cp "$FLAT/opencode2" "$BATS_FILE_TMPDIR/lonely/opencode2"
-    mkdir -p "$PREFIX_SANDBOX/libexec/opencode2"
-    cp "$FLAT/opencode2.bin" "$PREFIX_SANDBOX/libexec/opencode2/opencode2.bin"
+    cp "$FLAT/opencode" "$BATS_FILE_TMPDIR/lonely/opencode"
+    mkdir -p "$PREFIX_SANDBOX/libexec/opencode"
+    cp "$FLAT/opencode.bin" "$PREFIX_SANDBOX/libexec/opencode/opencode.bin"
 
-    run env PREFIX="$PREFIX_SANDBOX" sh "$BATS_FILE_TMPDIR/lonely/opencode2" --version
+    run env PREFIX="$PREFIX_SANDBOX" sh "$BATS_FILE_TMPDIR/lonely/opencode" --version
     assert_success
     assert_contains "$output" "9.9.9-test"
 }
 
 @test "wrapper exits 127 with a clear error when no .bin exists" {
     mkdir -p "$BATS_FILE_TMPDIR/lonely"
-    cp "$FLAT/opencode2" "$BATS_FILE_TMPDIR/lonely/opencode2"
+    cp "$FLAT/opencode" "$BATS_FILE_TMPDIR/lonely/opencode"
     mkdir -p "$PREFIX_SANDBOX/empty"
 
     # PREFIX is pinned to an empty dir so a real on-device install can never
     # satisfy the candidate lookup during a test run
-    run -127 env PREFIX="$PREFIX_SANDBOX/empty" sh "$BATS_FILE_TMPDIR/lonely/opencode2" --version
+    run -127 env PREFIX="$PREFIX_SANDBOX/empty" sh "$BATS_FILE_TMPDIR/lonely/opencode" --version
     assert_status 127
-    assert_contains "$output" "could not find opencode2.bin"
+    assert_contains "$output" "could not find opencode.bin"
 }

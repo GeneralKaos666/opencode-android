@@ -1,7 +1,7 @@
 # Tests for install.sh: the default package-manager path (apt repository
-# registration, fake `pkg install opencode2`, v1-clobber guard) and the legacy
-# --zip path (release/asset parsing, checksum verification, --cmd rewriting,
-# full install into a sandbox $PREFIX).
+# registration, fake `pkg install opencode`, v1-clobber guard) and the legacy
+# --zip path (release/asset parsing, checksum verification, full install into
+# a sandbox $PREFIX).
 # Network (`curl`), `pkg`, `pkill` and `sleep` are stubbed — see helpers.bash.
 
 load helpers
@@ -14,7 +14,7 @@ teardown() {
     rm -rf "$SANDBOX"
 }
 
-@test "--zip installs the android aarch64 asset, verifies its checksum and links opencode" {
+@test "--zip installs the android aarch64 asset and verifies its checksum" {
     make_good_release
 
     run_install_zip
@@ -26,16 +26,11 @@ teardown() {
     assert_contains "$output" "checksum OK: $FIXTURE_ZIP"
 
     # files landed under the sandbox prefix
-    assert_executable "$PREFIX_DIR/bin/opencode2"
-    assert_file_exists "$PREFIX_DIR/libexec/opencode2/opencode2.bin"
-    assert_file_exists "$PREFIX_DIR/share/doc/opencode2/LICENSE"
-
-    # the package-owned command link
-    [ -L "$PREFIX_DIR/bin/opencode" ]
-    case "$(readlink "$PREFIX_DIR/bin/opencode")" in
-        *opencode2*) : ;;
-        *) echo "opencode link does not point at opencode2"; return 1 ;;
-    esac
+    assert_executable "$PREFIX_DIR/bin/opencode"
+    [ ! -L "$PREFIX_DIR/bin/opencode" ]
+    assert_file_exists "$PREFIX_DIR/libexec/opencode/opencode.bin"
+    assert_file_exists "$PREFIX_DIR/share/doc/opencode/LICENSE"
+    assert_file_absent "$PREFIX_DIR/bin/opencode2"
 
     # step [12] ran the installed wrapper, which exec'd the stub .bin
     assert_contains "$output" "9.9.9-test"
@@ -48,8 +43,8 @@ teardown() {
     run_install_zip
     assert_failure
     assert_contains "$output" "could not find Android ARM64 ZIP"
-    assert_contains "$output" "opencode2-2.0.99-android-armv7.zip"
-    assert_file_absent "$PREFIX_DIR/bin/opencode2"
+    assert_contains "$output" "opencode-2.0.99-android-armv7.zip"
+    assert_file_absent "$PREFIX_DIR/bin/opencode"
 }
 
 @test "fails when the latest release cannot be resolved" {
@@ -92,7 +87,7 @@ teardown() {
     assert_failure
     assert_contains "$output" "checksum mismatch for $FIXTURE_ZIP"
     assert_contains "$output" "nothing was installed"
-    assert_file_absent "$PREFIX_DIR/bin/opencode2"
+    assert_file_absent "$PREFIX_DIR/bin/opencode"
     assert_file_absent "$PREFIX_DIR/libexec"
 }
 
@@ -103,7 +98,7 @@ teardown() {
     run_install_zip
     assert_failure
     assert_contains "$output" "has no SHA256SUMS"
-    assert_file_absent "$PREFIX_DIR/bin/opencode2"
+    assert_file_absent "$PREFIX_DIR/bin/opencode"
 }
 
 @test "--no-verify installs without a SHA256SUMS" {
@@ -113,13 +108,17 @@ teardown() {
     run_install_zip --no-verify
     assert_success
     assert_contains "$output" "skipped (--no-verify)"
-    assert_executable "$PREFIX_DIR/bin/opencode2"
+    assert_executable "$PREFIX_DIR/bin/opencode"
 }
 
-@test "rejects an invalid --cmd value" {
-    run_install --cmd sshd
+@test "rejects removed command-selection flags" {
+    run_install --cmd opencode
     assert_failure
-    assert_contains "$output" "--cmd must be 'opencode' or 'opencode2'"
+    assert_contains "$output" "unknown option: --cmd"
+
+    run_install --no-link
+    assert_failure
+    assert_contains "$output" "unknown option: --no-link"
 }
 
 @test "rejects unknown options" {
@@ -137,23 +136,22 @@ teardown() {
     assert_contains "$output" "--no-verify"
 }
 
-@test "fails when the zip has no opencode2.bin" {
+@test "fails when the zip has no opencode.bin" {
     make_release_fixture
     make_fake_zip "$FIXTURE_DIR/$FIXTURE_ZIP" no-bin
     (cd "$FIXTURE_DIR" && sha256sum "$FIXTURE_ZIP" > SHA256SUMS)
 
     run_install_zip
     assert_failure
-    assert_contains "$output" "opencode2.bin not found in archive"
+    assert_contains "$output" "opencode.bin not found in archive"
 }
 
-@test "--cmd opencode refuses to overwrite a foreign opencode" {
+@test "refuses a foreign opencode on the zip path without --force" {
     make_good_release
     make_foreign_opencode
 
-    run_install --cmd opencode
+    run_install_zip
     assert_failure
-    assert_contains "$output" "uses the direct-download path"
     assert_contains "$output" "already exists and is not managed by this installer"
     assert_contains "$output" "Nothing was installed"
     # the v1 file is untouched and nothing was laid down beside it
@@ -161,69 +159,19 @@ teardown() {
     assert_file_absent "$PREFIX_DIR/libexec"
 }
 
-@test "--cmd opencode --force replaces a foreign opencode" {
+@test "--zip --force replaces a foreign opencode" {
     make_good_release
     make_foreign_opencode
 
-    run_install --cmd opencode --force
+    run_install_zip --force
     assert_success
-    assert_contains "$output" "uses the direct-download path"
     assert_contains "$output" "WARNING: replacing existing $PREFIX_DIR/bin/opencode"
     assert_contains "$(cat "$PREFIX_DIR/bin/opencode")" "wrapper for OpenCode 2 CLI"
 }
 
-@test "leaves a foreign opencode link alone by default (v1 coexistence)" {
-    make_good_release
-    make_foreign_opencode
-
-    run_install_zip --zip
-    assert_success
-    assert_contains "$output" "left untouched (existing '$PREFIX_DIR/bin/opencode' is not ours)"
-    assert_contains "$output" "v2 is installed and runs as:  opencode2"
-    assert_contains "$(cat "$PREFIX_DIR/bin/opencode")" "v1 opencode"
-    assert_executable "$PREFIX_DIR/bin/opencode2"
-}
-
-@test "--no-link never touches an existing opencode" {
-    make_good_release
-    make_foreign_opencode
-
-    run_install --no-link
-    assert_success
-    assert_contains "$output" "uses the direct-download path"
-    assert_contains "$output" "skipped (--no-link)"
-    assert_contains "$(cat "$PREFIX_DIR/bin/opencode")" "v1 opencode"
-    # --no-link still installs opencode2 itself
-    assert_executable "$PREFIX_DIR/bin/opencode2"
-}
-
-@test "--cmd opencode installs as opencode with wrapper paths rewritten" {
-    make_good_release
-
-    run_install --cmd opencode
-    assert_success
-    assert_contains "$output" "uses the direct-download path"
-    assert_contains "$output" "runs directly as 'opencode' (no symlink)"
-
-    [ -f "$PREFIX_DIR/bin/opencode" ]
-    [ ! -L "$PREFIX_DIR/bin/opencode" ]
-    assert_executable "$PREFIX_DIR/bin/opencode"
-    assert_file_exists "$PREFIX_DIR/libexec/opencode/opencode.bin"
-
-    # every opencode2 token in the wrapper was rewritten for this command name
-    run grep opencode2 "$PREFIX_DIR/bin/opencode"
-    assert_status 1   # grep: no match
-    assert_contains "$(cat "$PREFIX_DIR/bin/opencode")" "# opencode - wrapper"
-
-    # and the rewritten wrapper still resolves its .bin
-    run "$PREFIX_DIR/bin/opencode" --version
-    assert_success
-    assert_contains "$output" "9.9.9-test"
-}
-
 # ── package-manager path (default) ───────────────────────────────────
 
-@test "installs opencode2 through the package manager by default" {
+@test "installs opencode through the package manager by default" {
     run_install
     assert_success
 
@@ -233,14 +181,11 @@ teardown() {
     assert_file_exists "$PREFIX_DIR/etc/apt/trusted.gpg.d/opencode-android.gpg"
 
     # the pkg stub laid the packaged files down like apt would
-    assert_executable "$PREFIX_DIR/bin/opencode2"
-    assert_file_exists "$PREFIX_DIR/libexec/opencode2/opencode2.bin"
-    assert_file_exists "$PREFIX_DIR/share/doc/opencode2/LICENSE"
-    [ -L "$PREFIX_DIR/bin/opencode" ]
-    case "$(readlink "$PREFIX_DIR/bin/opencode")" in
-        *opencode2*) : ;;
-        *) echo "opencode link does not point at opencode2"; return 1 ;;
-    esac
+    assert_executable "$PREFIX_DIR/bin/opencode"
+    [ ! -L "$PREFIX_DIR/bin/opencode" ]
+    assert_file_exists "$PREFIX_DIR/libexec/opencode/opencode.bin"
+    assert_file_exists "$PREFIX_DIR/share/doc/opencode/LICENSE"
+    assert_file_absent "$PREFIX_DIR/bin/opencode2"
 
     # installed build answers, and updates are a pkg operation now
     assert_contains "$output" "9.9.9-test"
@@ -254,7 +199,7 @@ teardown() {
     run_install
     assert_success
     assert_contains "$output" "9.9.9-test"
-    assert_executable "$PREFIX_DIR/bin/opencode2"
+    assert_executable "$PREFIX_DIR/bin/opencode"
 }
 
 @test "apt path refuses a foreign opencode without --force" {
@@ -267,7 +212,6 @@ teardown() {
     # the guard runs before anything is registered or downloaded
     assert_contains "$(cat "$PREFIX_DIR/bin/opencode")" "v1 opencode"
     assert_file_absent "$PREFIX_DIR/etc/apt/sources.list.d"
-    assert_file_absent "$PREFIX_DIR/bin/opencode2"
 }
 
 @test "apt path --force replaces a foreign opencode" {
@@ -276,20 +220,8 @@ teardown() {
     run_install --force
     assert_success
     assert_contains "$output" "WARNING: replacing existing $PREFIX_DIR/bin/opencode"
-    [ -L "$PREFIX_DIR/bin/opencode" ]
-    assert_executable "$PREFIX_DIR/bin/opencode2"
-}
-
-@test "--apt with --cmd opencode is rejected" {
-    run_install --apt --cmd opencode
-    assert_failure
-    assert_contains "$output" "--cmd opencode needs --zip"
-}
-
-@test "--apt with --no-link is rejected" {
-    run_install --apt --no-link
-    assert_failure
-    assert_contains "$output" "--no-link needs --zip"
+    [ ! -L "$PREFIX_DIR/bin/opencode" ]
+    assert_executable "$PREFIX_DIR/bin/opencode"
 }
 
 @test "apt path fails when the repository key cannot be fetched" {
@@ -298,5 +230,5 @@ teardown() {
     run_install
     assert_failure
     assert_contains "$output" "could not fetch the repository key"
-    assert_file_absent "$PREFIX_DIR/bin/opencode2"
+    assert_file_absent "$PREFIX_DIR/bin/opencode"
 }
