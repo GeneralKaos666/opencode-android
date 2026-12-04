@@ -93,6 +93,54 @@ transition package is built; the pacman package declares
 `conflict = opencode2` and `replaces = opencode2` so a direct `pacman -U`
 replaces the old package.
 
+## Third-party APT repositories
+
+Other Termux repositories may publish a package also named `opencode`, with a
+higher version. APT picks one package by name and normally prefers the highest
+version, so an unrelated repository can win. This project does not add an
+epoch or an automatic pin; it documents the conflict and the manual override
+in the README.
+
+The README gets a warning in the Install section:
+
+> ### Third-party APT repositories
+>
+> Some other Termux repositories provide a package named `opencode`. If one of
+> them is enabled, APT may prefer its version, because APT chooses the highest
+> version across sources. Check with:
+>
+> ```sh
+> apt-cache policy opencode
+> ```
+>
+> To make this repository win regardless of the other version, pin it:
+>
+> ```sh
+> mkdir -p "$PREFIX/etc/apt/preferences.d"
+> cat > "$PREFIX/etc/apt/preferences.d/opencode-android.pref" <<'EOF'
+> Package: opencode opencode2 opencode-rune
+> Pin: release o=opencode-android
+> Pin-Priority: 1001
+> EOF
+> pkg update
+> apt-cache policy opencode
+> ```
+>
+> The candidate's source line must now show
+> `https://generalkaos666.github.io/opencode-android`. If another build is
+> already installed at a higher version, remove it first; `pkg upgrade` does
+> not downgrade a package.
+>
+> Remove the pin to let another repository win again:
+>
+> ```sh
+> rm -f "$PREFIX/etc/apt/preferences.d/opencode-android.pref"
+> pkg update
+> ```
+
+The installer still registers only this repository and runs `pkg install
+opencode`. It does not add preferences. Users choose the pin when they want it.
+
 ## Installer
 
 `install.sh` becomes single-command:
@@ -158,8 +206,8 @@ Run `make test` and `make lint`.
 Update live documents:
 
 - `README.md`, including quick start, install, update, uninstall, installer
-  options, migration, troubleshooting, releases, credits, and the new
-  disclaimer.
+  options, migration, troubleshooting, releases, credits, the third-party APT
+  repository warning with the pin commands, and the new disclaimer.
 - `docs/rune.md`
 - `docs/REPORT.md`
 - `docs/comparison-vs-opencode-termux.md`
@@ -173,15 +221,21 @@ Leave dated records untouched:
 
 ## Risks
 
-- **Package-name collision.** Another repository may also publish `opencode`.
-  APT resolves by version and source priority. This is inherent to using the
-  upstream name and is documented in troubleshooting.
+- **Third-party repository wins.** Another repository may publish `opencode`
+  at a higher version, so APT prefers it. The README warning tells users how to
+  check with `apt-cache policy opencode` and pin this repository with
+  `Pin-Priority: 1001`. The project does not add an epoch or automatic pin.
+- **Installed foreign build.** `pkg upgrade` does not downgrade an already
+  installed higher-version `opencode` from another repository. The README says
+  to remove that package first. Package managers cannot silently swap two
+  builds that share a name.
 - **Stale old package.** A user who never upgrades keeps the old package.
   Nothing can force a new package name onto a system that does not upgrade.
 - **Old worker cache.** Devices may hold an index pointing at
   `pool/main/opencode2/...`. The worker keeps serving that prefix.
 - **Pacman migration.** There is no automatic alias. Users installing the
-  pacman file get `conflict`/`replaces` behavior instead.
+  pacman file get `conflict`/`replaces` behavior instead. Pacman has no apt
+  pin, so the same-name collision is documented as an APT-only concern.
 
 ## Rollback
 
