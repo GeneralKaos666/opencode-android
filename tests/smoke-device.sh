@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# On-device acceptance smoke for an installed opencode2.
+# On-device acceptance smoke for an installed opencode.
 # RUNS ON: Termux on Android (NOT in CI, NOT on Linux) — the maintainer runs
 # this on a real device before publishing a release and pastes the report
 # block into the release notes.
@@ -8,7 +8,7 @@
 # (server lifecycle, PTY spawn, session CRUD, TUI boot, watcher subscribe).
 #
 # Usage: bash tests/smoke-device.sh [--cmd NAME] [--keep]
-#   --cmd   command to probe (default: opencode2)
+#   --cmd   command to probe (default: opencode)
 #   --keep  leave the scratch project + raw captures for inspection
 # Env: SMOKE_TUI_SECS (TUI probe window, default 25)
 #
@@ -28,7 +28,7 @@
 # patches exist to prevent must fail loudly here, not as a blank screen.
 set -uo pipefail
 
-CMD=opencode2
+CMD=opencode
 KEEP=0
 while [ $# -gt 0 ]; do
     case "$1" in

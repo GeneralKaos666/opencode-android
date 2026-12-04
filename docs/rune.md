@@ -4,13 +4,13 @@ The OpenCode (Rune) desktop client, built natively for Termux/aarch64 (bionic) a
 client of `termux-x11`. No proot, no glibc.
 
 It is an add-on, not a standalone app: it ships no server and attaches to the local service from
-`opencode2`. The package depends on `opencode2`, so apt installs it with the GUI. Start
+`opencode`. The package depends on `opencode`, so apt installs it with the GUI. Start
 `opencode serve --service` before launching the GUI.
 
 ## Runtime
 
 ```sh
-pkg install opencode-rune    # pulls in opencode2 from the same repo
+pkg install opencode-rune    # pulls in opencode from the same repo
 opencode serve --service     # the GUI attaches to this local service
 termux-x11 :0 &              # or open the Termux:X11 app; display :0
 opencode-rune
@@ -91,10 +91,10 @@ there. A Plasma *desktop* icon is a separate thing: the desktop view shows the c
 12:00 and 18:00 UTC, same checks as the CLI). It resolves the newest upstream tag, skips when that release already exists,
 and otherwise calls the reusable `.github/workflows/build-rune.yml` to build, package, create
 `rune-v<version>-android-r<rev>`, and dispatch `apt-repo.yml`. The release is created with
-`--latest=false`, so the newest `opencode2` release stays GitHub's Latest release. A manual
+`--latest=false`, so the newest `opencode` release stays GitHub's Latest release. A manual
 dispatch with `target=rune` (or `all`) can pass `opencode_rune_tag` to build a specific tag;
 set `force` to rebuild and replace an existing release for the same version.
-The apt repo collects the newest deb of each package (`opencode2`, `opencode-rune`)
+The apt repo collects the newest deb of each package (`opencode`, `opencode-rune`)
 independently, so a GUI release does not evict the TUI package.
 
 ## Bumping sources
