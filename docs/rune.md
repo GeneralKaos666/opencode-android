@@ -94,9 +94,8 @@ and otherwise calls the reusable `.github/workflows/build-rune.yml` to build, pa
 `--latest=false`, so the newest `opencode` release stays GitHub's Latest release. A manual
 dispatch with `target=rune` (or `all`) can pass `opencode_rune_tag` to build a specific tag;
 set `force` to rebuild and replace an existing release for the same version.
-The apt repo collects the newest deb of each package (`opencode`, `opencode2`
-transition alias, `opencode-rune`) independently, so a GUI release does not
-evict the TUI package.
+The apt repo collects the newest deb of each package (`opencode`, `opencode-rune`)
+independently, so a GUI release does not evict the TUI package.
 
 ## Bumping sources
 

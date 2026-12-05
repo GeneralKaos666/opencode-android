@@ -28,15 +28,14 @@ setup() {
 OUT="$BATS_FILE_TMPDIR/out"
 ZIP="$OUT/opencode-9.9.9-android-aarch64.zip"
 DEB="$OUT/opencode_9.9.9-1_aarch64.deb"
-TRANS="$OUT/opencode2_9.9.9-2_aarch64.deb"
 PKG="$OUT/opencode-9.9.9-1-aarch64.pkg.tar.xz"
 
-@test "package.sh produces zip, deb, transition deb, pacman and SHA256SUMS with the expected names" {
+@test "package.sh produces zip, deb, pacman and SHA256SUMS with the expected names" {
     assert_file_exists "$ZIP"
     assert_file_exists "$DEB"
-    assert_file_exists "$TRANS"
     assert_file_exists "$PKG"
     assert_file_exists "$OUT/SHA256SUMS"
+    assert_file_absent "$OUT/opencode2_9.9.9-2_aarch64.deb"
 }
 
 @test "real deb is named opencode and replaces the old package" {
@@ -63,36 +62,16 @@ PKG="$OUT/opencode-9.9.9-1-aarch64.pkg.tar.xz"
 
     run dpkg-deb -f "$DEB" Breaks
     assert_success
-    assert_contains "$output" "opencode2 (<< 9.9.9-2)"
+    assert_contains "$output" "opencode2"
 
     run dpkg-deb -f "$DEB" Replaces
     assert_success
-    assert_contains "$output" "opencode2 (<< 9.9.9-2)"
+    assert_contains "$output" "opencode2"
     assert_contains "$output" "opencode1"
 
     run dpkg-deb -f "$DEB" Installed-Size
     assert_success
     [[ "$output" =~ ^[0-9]+$ ]]
-}
-
-@test "transition deb depends on opencode and installs no payload" {
-    assert_file_exists "$TRANS"
-
-    run dpkg-deb -f "$TRANS" Package
-    assert_success
-    [ "$output" = "opencode2" ]
-
-    run dpkg-deb -f "$TRANS" Version
-    assert_success
-    assert_contains "$output" "9.9.9-2"
-
-    run dpkg-deb -f "$TRANS" Depends
-    assert_success
-    assert_contains "$output" "opencode (= 9.9.9-1)"
-
-    run dpkg-deb -c "$TRANS"
-    assert_success
-    [ "$(printf '%s\n' "$output" | grep -c '^-' || true)" -eq 0 ]
 }
 
 @test "deb ships executable maintainer scripts that stop stale daemons and clean up" {
@@ -121,10 +100,8 @@ PKG="$OUT/opencode-9.9.9-1-aarch64.pkg.tar.xz"
     # version, or apt/pacman (rightly) offer no upgrade.
     build_artifacts "$BATS_FILE_TMPDIR/suf2" 2
     local deb="$BATS_FILE_TMPDIR/suf2/out/opencode_9.9.9-2_aarch64.deb"
-    local trans="$BATS_FILE_TMPDIR/suf2/out/opencode2_9.9.9-3_aarch64.deb"
     local pkg="$BATS_FILE_TMPDIR/suf2/out/opencode-9.9.9-2-aarch64.pkg.tar.xz"
     assert_file_exists "$deb"
-    assert_file_exists "$trans"
     assert_file_exists "$pkg"
 
     run dpkg-deb -f "$deb" Version
@@ -184,14 +161,13 @@ PKG="$OUT/opencode-9.9.9-1-aarch64.pkg.tar.xz"
     assert_contains "$body" 'rm -rf "$PREFIX/libexec/opencode"'
 }
 
-@test "SHA256SUMS lists exactly the four artifacts and verifies" {
+@test "SHA256SUMS lists exactly the three artifacts and verifies" {
     run awk 'NF >= 2 {print $2}' "$OUT/SHA256SUMS"
     assert_success
     assert_contains "$output" "opencode-9.9.9-android-aarch64.zip"
     assert_contains "$output" "opencode_9.9.9-1_aarch64.deb"
-    assert_contains "$output" "opencode2_9.9.9-2_aarch64.deb"
     assert_contains "$output" "opencode-9.9.9-1-aarch64.pkg.tar.xz"
-    [ "$(awk 'NF {n++} END {print n+0}' "$OUT/SHA256SUMS")" -eq 4 ]
+    [ "$(awk 'NF {n++} END {print n+0}' "$OUT/SHA256SUMS")" -eq 3 ]
 
     run bash -c "cd '$OUT' && sha256sum -c SHA256SUMS"
     assert_success

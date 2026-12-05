@@ -22,9 +22,6 @@ VER="${UPSTREAM_TAG#v}"
 # offer nothing.
 VERSION_SUFFIX="${VERSION_SUFFIX:-1}"
 case "$VERSION_SUFFIX" in ''|*[!0-9]*|0) echo "VERSION_SUFFIX must be a positive integer" >&2; exit 1 ;; esac
-# The transition package must sort above the old real opencode2 package even
-# when both are built from the same upstream tag and revision.
-TRANS_SUFFIX=$((VERSION_SUFFIX + 1))
 
 CLI_BIN="$WORKSPACE/dist/cli/cli-linux-arm64-android/bin/opencode"
 test -x "$CLI_BIN" || { echo "missing CLI binary: $CLI_BIN" >&2; exit 1; }
@@ -115,8 +112,8 @@ Maintainer: GeneralKaos666 <xkiller1177@gmail.com>
 Installed-Size: ${INSTALLED_SIZE}
 Depends: ripgrep, libc++
 Conflicts: opencode1
-Breaks: opencode2 (<< ${VER}-${TRANS_SUFFIX})
-Replaces: opencode2 (<< ${VER}-${TRANS_SUFFIX}), opencode1
+Breaks: opencode2
+Replaces: opencode2, opencode1
 Section: utils
 Priority: optional
 Homepage: https://github.com/GeneralKaos666/opencode-android
@@ -223,31 +220,6 @@ chmod 755 "$DEBDIR/DEBIAN/postinst" "$DEBDIR/DEBIAN/prerm" "$DEBDIR/DEBIAN/postr
 dpkg-deb -b "$DEBDIR" "$DEB" >/dev/null
 ls -lh "$DEB"
 
-# Transition alias: keeps the old package name so `pkg upgrade` migrates users
-# to `opencode` through a normal dependency. It installs no files.
-TRANSDEB="$OUT/opencode2_${VER}-${TRANS_SUFFIX}_aarch64.deb"
-TRANSDIR="$WORK/transition"
-rm -rf "$TRANSDIR"
-mkdir -p "$TRANSDIR/DEBIAN"
-chmod 755 "$TRANSDIR/DEBIAN"
-cat > "$TRANSDIR/DEBIAN/control" <<TEOF
-Package: opencode2
-Version: ${VER}-${TRANS_SUFFIX}
-Architecture: aarch64
-Maintainer: GeneralKaos666 <xkiller1177@gmail.com>
-Installed-Size: 0
-Depends: opencode (= ${VER}-${VERSION_SUFFIX})
-Section: utils
-Priority: optional
-Homepage: https://github.com/GeneralKaos666/opencode-android
-Vcs-Git: https://github.com/GeneralKaos666/opencode-android.git
-Vcs-Browser: https://github.com/GeneralKaos666/opencode-android
-Description: Transitional package for opencode
- Compatibility package that depends on opencode. It installs no command.
-TEOF
-dpkg-deb -b "$TRANSDIR" "$TRANSDEB" >/dev/null
-ls -lh "$TRANSDEB"
-
 PACMAN="$OUT/opencode-${VER}-${VERSION_SUFFIX}-aarch64.pkg.tar.xz"
 cat > "$PKGROOT/.PKGINFO" <<PEOF
 pkgname = opencode
@@ -331,6 +303,5 @@ echo "==> checksums"
 (cd "$OUT" && sha256sum \
     opencode-*.zip \
     opencode_*.deb \
-    opencode2_*.deb \
     opencode-*.pkg.tar.xz > SHA256SUMS)
 cat "$OUT/SHA256SUMS"

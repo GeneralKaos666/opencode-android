@@ -101,7 +101,7 @@ To make this repository win regardless of the other version, pin it:
 ```sh
 mkdir -p "$PREFIX/etc/apt/preferences.d"
 cat > "$PREFIX/etc/apt/preferences.d/opencode-android.pref" <<'EOF'
-Package: opencode opencode2 opencode-rune
+Package: opencode opencode-rune
 Pin: release o=opencode-android
 Pin-Priority: 1001
 EOF
@@ -148,11 +148,9 @@ The repository is published from every `*-android` release by
 package independently, so a Rune release does not evict the TUI package, or
 the other way round.
 
-Existing `opencode2` installs migrate automatically. The repository serves an
-`opencode2` transition package that depends on `opencode`, so `pkg upgrade`
-replaces the old command with `opencode`. The transition package installs no
-files of its own and carries one revision above the TUI package, so a forced
-same-version rebuild still migrates.
+Existing `opencode2` installs migrate automatically: `opencode` declares
+`Breaks: opencode2` and `Replaces: opencode2`, so `pkg upgrade` removes the old
+package and its command, then installs `opencode`.
 
 ### Zip and pacman installs
 
@@ -274,9 +272,8 @@ A dpkg-installed v1 is removed cleanly by apt instead. See
 - Hand installs: this installer never silently overwrites a non-package
   `opencode`. Re-run with `--force` after removing the old command, or remove
   the old command first.
-- Existing `opencode2` installs: `pkg upgrade` upgrades the old package to the
-  `opencode2` transition alias, which depends on `opencode`. The command then
-  becomes `opencode`.
+- Existing `opencode2` installs: `pkg upgrade` removes the old package through
+  `opencode`'s `Breaks`/`Replaces`, and the command becomes `opencode`.
 
 ## Troubleshooting
 
@@ -336,7 +333,6 @@ TUI releases use tags like `v<ver>-android` or `v<ver>-android-r<rev>`:
 | --- | --- |
 | `opencode-<ver>-android-aarch64.zip` | Direct download, used by the `--zip` installer |
 | `opencode_<ver>-<rev>_aarch64.deb` | Termux package, also published to the APT repository |
-| `opencode2_<ver>-<rev>_aarch64.deb` | Transition alias; depends on `opencode` and installs no files |
 | `opencode-<ver>-<rev>-aarch64.pkg.tar.xz` | pacman package for direct install |
 | `SHA256SUMS` | Checksums checked by the `--zip` installer |
 

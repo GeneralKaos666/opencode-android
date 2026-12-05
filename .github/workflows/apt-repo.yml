@@ -85,7 +85,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/debs"
           cd "$RUNNER_TEMP/debs" || exit 1
           # The branch is rebuilt with --keep 1 *per package* (scripts/apt-repo.sh
-          # prune), so every publish must carry one deb per package. opencode, opencode2 (transition alias) and
+          # prune), so every publish must carry one deb per package. opencode and
           # the opencode-rune GUI are released independently. A single-tag dispatch
           # starts with that tag, then fills in the newest deb of each other
           # package; otherwise collect the newest release of each.
@@ -97,7 +97,7 @@ jobs:
             gh release download "$INPUT_TAG" --repo "$REPO" --pattern '*.deb' --clobber
           fi
           found=0
-          for pkg in opencode opencode2 opencode-rune; do
+          for pkg in opencode opencode-rune; do
             if ls "${pkg}_"*.deb >/dev/null 2>&1; then
               echo "package $pkg from $INPUT_TAG"
               found=$((found + 1))
