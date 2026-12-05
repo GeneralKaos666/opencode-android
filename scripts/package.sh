@@ -111,7 +111,7 @@ cat > "$DEBDIR/DEBIAN/control" <<DEOF
 Package: opencode
 Version: ${VER}-${VERSION_SUFFIX}
 Architecture: aarch64
-Maintainer: opencode-android <noreply@example.com>
+Maintainer: GeneralKaos666 <xkiller1177@gmail.com>
 Installed-Size: ${INSTALLED_SIZE}
 Depends: ripgrep, libc++
 Conflicts: opencode1
@@ -119,10 +119,13 @@ Breaks: opencode2 (<< ${VER}-${TRANS_SUFFIX})
 Replaces: opencode2 (<< ${VER}-${TRANS_SUFFIX}), opencode1
 Section: utils
 Priority: optional
-Homepage: https://github.com/anomalyco/opencode
+Homepage: https://github.com/GeneralKaos666/opencode-android
+Vcs-Git: https://github.com/GeneralKaos666/opencode-android.git
+Vcs-Browser: https://github.com/GeneralKaos666/opencode-android
 Description: OpenCode AI coding assistant for Android/Termux
- Pure Android/aarch64 build of upstream OpenCode. Installs the opencode
- command and its runtime under libexec/opencode.
+ Pure Android/aarch64 build of upstream OpenCode, maintained by
+ GeneralKaos666. Installs the opencode command and its runtime under
+ libexec/opencode.
 DEOF
 
 # ── maintainer scripts ──────────────────────────────────────────────────
@@ -231,12 +234,14 @@ cat > "$TRANSDIR/DEBIAN/control" <<TEOF
 Package: opencode2
 Version: ${VER}-${TRANS_SUFFIX}
 Architecture: aarch64
-Maintainer: opencode-android <noreply@example.com>
+Maintainer: GeneralKaos666 <xkiller1177@gmail.com>
 Installed-Size: 0
 Depends: opencode (= ${VER}-${VERSION_SUFFIX})
 Section: utils
 Priority: optional
-Homepage: https://github.com/anomalyco/opencode
+Homepage: https://github.com/GeneralKaos666/opencode-android
+Vcs-Git: https://github.com/GeneralKaos666/opencode-android.git
+Vcs-Browser: https://github.com/GeneralKaos666/opencode-android
 Description: Transitional package for opencode
  Compatibility package that depends on opencode. It installs no command.
 TEOF
@@ -247,10 +252,10 @@ PACMAN="$OUT/opencode-${VER}-${VERSION_SUFFIX}-aarch64.pkg.tar.xz"
 cat > "$PKGROOT/.PKGINFO" <<PEOF
 pkgname = opencode
 pkgver = ${VER}-${VERSION_SUFFIX}
-pkgdesc = OpenCode AI coding assistant for Android/Termux
-url = https://github.com/anomalyco/opencode
+pkgdesc = OpenCode AI coding assistant for Android/Termux (maintained build)
+url = https://github.com/GeneralKaos666/opencode-android
 builddate = $(date +%s)
-packager = opencode-android
+packager = GeneralKaos666 <xkiller1177@gmail.com>
 arch = aarch64
 license = MIT
 install = opencode.install

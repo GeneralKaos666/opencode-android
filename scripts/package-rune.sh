@@ -143,10 +143,12 @@ cat > "$STAGE/DEBIAN/control" <<CEOF
 Package: $PKG
 Version: $DEB_VERSION
 Architecture: aarch64
-Maintainer: GeneralKaos666
+Maintainer: GeneralKaos666 <xkiller1177@gmail.com>
 Section: x11
 Priority: optional
 Homepage: https://github.com/GeneralKaos666/opencode-android
+Vcs-Git: https://github.com/GeneralKaos666/opencode-android.git
+Vcs-Browser: https://github.com/GeneralKaos666/opencode-android
 Depends: opencode, libc++, libx11, libxcb, libxkbcommon, libxcursor, libxrandr, libxi, libxinerama, vulkan-loader, mesa-vulkan-icd-swrast | mesa-vulkan-icd-freedreno, fontconfig
 Description: OpenCode (Rune) desktop GUI for Termux
  Native aarch64/bionic build of the OpenCode (Rune) desktop client, running as an
