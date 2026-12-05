@@ -26,6 +26,7 @@ CI installs it with `apt-get install bats`.
 | `package.bats` | `scripts/package.sh`: artifact names, deb fields (Debian revision, `Conflicts`/`Replaces`), maintainer scripts, pacman `.PKGINFO`/install hooks, `SHA256SUMS` | `zip`, `dpkg-deb`, `xz`, `unzip` |
 | `wrapper.bats` | The shipped wrapper: `.bin` resolution in flat/installed/`$PREFIX` layouts, exit-127 failure mode, no sidecar `.so`, no `LD_PRELOAD`/`patchelf` | same as `package.bats` |
 | `rune-source.bats` | `scripts/rune-source.sh`: dev-tag and stable-tag package versions, explicit `RUNE_APP_VERSION` override, commit without tag | none (all lookups overridden) |
+| `rune-deps.bats` | `scripts/patch-opencode-rune-deps.py`: rewrites upstream Rune rev pins to sibling path dependencies, adds the arboard patch, fails on unmapped Rune crates | `python3` |
 | `vendor.bats` | Vendored natives: manifest format and checksum match, no checksum sidecars, `scripts/check-elf.sh` gates (bionic aarch64, no glibc/musl/errno shim) + negative gate tests | `readelf`/`nm` (`binutils`) |
 | `fetch-vendors.bats` | `scripts/fetch-vendors.sh`: download + verify from a `file://` base URL, checksum mismatch, unavailable asset, missing manifest entry, no-overwrite guard | `curl`, `sha256sum` |
 | `build-vendors.bats` | `scripts/build-vendors.sh`: `--plan` output, cache-hit staging into `out/`, missing-manifest version, manifest mismatch, `--vendors` selection, usage errors, missing-toolchain failure | none (offline fixture tree) |

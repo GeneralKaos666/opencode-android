@@ -32,7 +32,7 @@ clone_at() {
         git -C "$dir" fetch -q --unshallow origin 2>/dev/null || git -C "$dir" fetch -q origin
         target="$rev"
     fi
-    git -C "$dir" checkout -q --detach "$target"
+    git -C "$dir" checkout -q -f --detach "$target"
     # Re-runs must start from the pinned tree, not a previous patch/staging pass.
     git -C "$dir" reset -q --hard
     git -C "$dir" clean -qfd
@@ -69,6 +69,9 @@ if [ "$ACTUAL" != "$OPENCODE_RUNE_REV" ]; then
     exit 1
 fi
 apply_patch "$WORK/opencode-rune" "$REPO_ROOT/patches/opencode-rune-android.patch"
+# Upstream bumps the Rune rev with every dev tag; rewrite the dependency lines
+# here instead of keeping revision-specific context in the patch.
+python3 "$REPO_ROOT/scripts/patch-opencode-rune-deps.py" "$WORK/opencode-rune"
 
 {
     printf 'OPENCODE_RUNE_TAG=%q\n' "$OPENCODE_RUNE_TAG"
