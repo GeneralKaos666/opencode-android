@@ -1,0 +1,40 @@
+Package: opencode-rune
+Version: 1:0.0.0-dev-539-1
+Architecture: aarch64
+Maintainer: GeneralKaos666 <xkiller1177@gmail.com>
+Depends: opencode, libc++, libx11, libxcb, libxkbcommon, libxcursor, libxrandr, libxi, libxinerama, vulkan-loader, mesa-vulkan-icd-swrast | mesa-vulkan-icd-freedreno, fontconfig
+Section: x11
+Priority: optional
+Homepage: https://github.com/GeneralKaos666/opencode-android
+Description: OpenCode (Rune) desktop GUI for Termux
+ Native aarch64/bionic build of the OpenCode (Rune) desktop client, running as an
+ X11 client of termux-x11 without proot or glibc. Depends on opencode; start its
+ service with opencode serve --service before launching the GUI.
+Filename: pool/main/opencode-rune/opencode-rune_0.0.0-dev-539-1_aarch64.deb
+Size: 37147944
+MD5sum: 62cb206a141fd7beecd1bdb720aa77e2
+SHA1: d41080e29fcb12a483e646ab26eca8377f8c4eae
+SHA256: e795ba3900b194681fd2b1845e09c9aeed8f1aa09bd284129c8ae502e83f5d7e
+
+Package: opencode
+Version: 2.4.5-3
+Architecture: aarch64
+Maintainer: GeneralKaos666 <xkiller1177@gmail.com>
+Installed-Size: 255808
+Depends: ripgrep, libc++
+Conflicts: opencode1
+Breaks: opencode2
+Replaces: opencode2, opencode1
+Section: utils
+Priority: optional
+Homepage: https://github.com/GeneralKaos666/opencode-android
+Description: OpenCode AI coding assistant for Android/Termux
+ Pure Android/aarch64 build of upstream OpenCode, maintained by
+ GeneralKaos666. Installs the opencode command and its runtime under
+ libexec/opencode.
+Filename: pool/main/opencode/opencode_2.4.5-3_aarch64.deb
+Size: 82871714
+MD5sum: 59d5fd4604f8b0ba204a90339afada35
+SHA1: c0fcbdae757b75d7dff325e7f6cbdcd1f4250ce2
+SHA256: b5d95e329af9eb72520abd8de60fc9c7024ffdf28e4c563f81b096164dde9ade
+
