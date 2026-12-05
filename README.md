@@ -45,7 +45,7 @@ service from `opencode`, and its package depends on `opencode`. Run
   build is outdated. Run Termux natively, without proot.
 - Android 10 or newer (API 29+) on aarch64. Check with `uname -m`; it must
   print `aarch64`. There is no 32-bit build.
-- About 500 MB free during install and about 200 MB after. The binary is
+- About 500 MB free during install and about 300 MB after. The binary is
   large because the renderer and native modules are embedded.
 - Network access to `generalkaos666.github.io` (package repository),
   `raw.githubusercontent.com` and `github.com` (installer and key
@@ -235,7 +235,7 @@ the latest `anomalyco/opencode-rune` tag four times a day (00:00, 06:00,
 is missing or a manual force rebuild is requested.
 It takes the framework rev from that tag's `Cargo.toml`, so both sources
 move together. The package version is the tag without `v`, for example
-`0.0.0-dev-520`, with Debian epoch `1` so it upgrades the older `0.1.0`
+`0.0.0-dev-537`, with Debian epoch `1` so it upgrades the older `0.1.0`
 packages. Patches, build steps and known gaps are in
 [`docs/rune.md`](docs/rune.md).
 
@@ -388,9 +388,9 @@ bash tests/run.sh install          # one suite
 ```
 
 Suites cover `install.sh`, `package.sh`, the shipped wrapper,
-`apt-repo.sh`, and the GUI and native cache: `rune-source`, `vendor`,
-`fetch-vendors`, `build-vendors` and `archive-vendors`. CI runs them on every
-push and pull request
+`apt-repo.sh`, and the GUI and native cache: `rune-source`, `rune-deps`,
+`vendor`, `fetch-vendors`, `build-vendors` and `archive-vendors`. CI runs them
+on every push and pull request
 ([`.github/workflows/tests.yml`](.github/workflows/tests.yml)). See
 [`tests/README.md`](tests/README.md) for details.
 
@@ -416,7 +416,7 @@ make test               # bats suite (TEST=install for one suite)
 make lint               # shellcheck, plus actionlint if installed
 make check-vendor       # manifest checksums and ELF gates for vendor/
 make vendors            # verify the vendor cache, stage natives into out/
-make package UPSTREAM_TAG=v2.2.4   # zip/deb/pacman from a prebuilt CLI
+make package UPSTREAM_TAG=v2.4.5   # zip/deb/pacman from a prebuilt CLI
 make rune               # fetch latest Rune tag, build the GUI
 make package-rune       # deb/zip from out/rune/opencode-desktop
 make apt-repo           # signed APT repo from out/*.deb (SIGN=0 skips gpg)
@@ -469,8 +469,12 @@ pin a build. Package it with `make package-rune`. CI runs both from
 which calls the reusable `build-cli.yml` and `build-rune.yml` workflows. You
 need Android NDK r28b, Zig 0.17.x (for the Ghostty VT build script), Rust
 with the Android target, and the crate checksum in `rune.env`. Scheduled
-builds follow tags automatically; if upstream changes the patch context,
-regenerate `patches/` and raise `RUNE_VERSION_SUFFIX`. Full steps are in
+builds follow tags automatically. The app's `Cargo.toml` pins every Rune
+crate to the tag's framework rev, so `scripts/fetch-rune.sh` rewrites those
+lines to the sibling `../rune` checkout instead of keeping them in a patch;
+an unknown Rune crate fails the fetch loudly. If upstream changes the
+patched source context, regenerate `patches/` and raise
+`RUNE_VERSION_SUFFIX` for a rebuild. Full steps are in
 [`docs/rune.md`](docs/rune.md).
 
 ## Repository size

@@ -10,7 +10,7 @@ never touches the real `$PREFIX` and never kills a running `serve` daemon.
 
 ```sh
 bash tests/run.sh                  # syntax checks + all suites
-bash tests/run.sh install          # one suite (install, package, wrapper, rune-source, vendor, apt-repo)
+bash tests/run.sh install          # one suite (install, package, wrapper, rune-source, rune-deps, vendor, apt-repo)
 ```
 
 The runner uses `bats` from `PATH`; if it is missing it clones a pinned

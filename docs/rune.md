@@ -29,7 +29,7 @@ The GUI follows upstream tags. `scripts/rune-source.sh` resolves, per build:
 - `OPENCODE_RUNE_REV` — the commit that tag points at.
 - `RUNE_REV` — the `anomalyco/rune` rev declared by that tag's `Cargo.toml`.
 - `RUNE_APP_VERSION` — package version, the tag without `v` (for example
-  `0.0.0-dev-520`).
+  `0.0.0-dev-537`).
 
 `rune.env` holds the Debian epoch (`RUNE_EPOCH`, currently `1`, so these
 builds upgrade the older un-epoch'd `0.1.0` packages) and the `arboard` pin.
@@ -47,8 +47,6 @@ automatically), and optionally `OPENCODE_RUNE_REV`, `RUNE_REV` or
 `patches/opencode-rune-android.patch`:
 
 - `crates/terminal/build.rs`: Android ABIs for Ghostty VT plus the `ANDROID_NDK_HOME` preflight.
-- `Cargo.toml`: Rune crates point at the sibling `../rune` clone and enable `android-x11`;
-  `arboard` is patched to `vendor/arboard`.
 - `crates/opencode-kit/src/local_service.rs`: `OPENCODE_DESKTOP_SERVER_CHANNEL=<name>` reads
   `service-<name>.json` (Termux registers `service-android-termux.json`).
 - `crates/browser-pane` and `apps/desktop`: compile the engine protocol on Android with no
@@ -59,6 +57,11 @@ automatically), and optionally `OPENCODE_RUNE_REV`, `RUNE_REV` or
   (`fatal runtime error: out of TLS keys`). The preload maps keys to virtual slots backed by one
   real key, and runs their destructors at thread exit. Termux's own rustc is patched for native
   TLS, which is why a device build does not need it.
+
+The app's `Cargo.toml` is not patched. Every Rune crate is pinned to the tag's framework rev, which
+moves with each dev tag, so `scripts/patch-opencode-rune-deps.py` rewrites those entries to the
+sibling `../rune` paths, enables `android-x11` on `rune`, and adds the `arboard` path dependency. An
+unmapped Rune crate fails the fetch instead of silently leaving a git dependency.
 
 `patches/arboard-android-x11.patch` applies to the pinned `arboard` crate (`ARBOARD_VERSION`,
 SHA-256 in `rune.env`): its X11 platform is enabled for Android and Wayland compiled out.
@@ -73,10 +76,10 @@ make package-rune   # out/opencode-rune_<version>_aarch64.deb + zip + SHA256SUMS
 ```
 
 `scripts/fetch-rune.sh` calls `scripts/rune-source.sh`, clones both sources into `work/` side by
-side (the app manifest points at `../rune/...`), applies the patches, and records the resolved
-tag/revs in `work/rune-source.env`. `make package-rune` reuses that file, so the deb version matches
-what was built. `scripts/build-rune.sh` needs `ANDROID_NDK_HOME` and Zig 0.17.x; the Ghostty VT
-build script uses both.
+side (the app manifest points at `../rune/...`), applies the patches, rewrites the app's Rune
+dependency lines, and records the resolved tag/revs in `work/rune-source.env`. `make package-rune`
+reuses that file, so the deb version matches what was built. `scripts/build-rune.sh` needs
+`ANDROID_NDK_HOME` and Zig 0.17.x; the Ghostty VT build script uses both.
 
 The deb ships a desktop entry in `share/applications/` plus the upstream Linux icon set
 (`apps/desktop/assets/icon/linux/*.png`) in `share/icons/hicolor/<n>x<n>/apps/`, and its `postinst`
