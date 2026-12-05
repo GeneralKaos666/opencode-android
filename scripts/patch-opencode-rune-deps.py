@@ -26,6 +26,7 @@ WORKSPACE_PATHS = {
     "rune-mac": "../rune/crates/rune-mac",
     "rune-notify": "../rune/crates/rune-notify",
     "rune-perf": "../rune/crates/rune-perf",
+    "rune-perf-monitor": "../rune/crates/rune-perf-monitor",
     "rune-register": "../rune/crates/rune-register",
     "rune-psychoscript": "../rune/crates/rune-psychoscript",
 }
