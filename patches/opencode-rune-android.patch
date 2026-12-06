@@ -1,5 +1,5 @@
 diff --git a/apps/desktop/Cargo.toml b/apps/desktop/Cargo.toml
-index 9293709..42bf25c 100644
+index 56f5c2b..33dad96 100644
 --- a/apps/desktop/Cargo.toml
 +++ b/apps/desktop/Cargo.toml
 @@ -146,6 +146,12 @@ sha2 = { version = "0.10", features = ["asm"] }
@@ -14,7 +14,7 @@ index 9293709..42bf25c 100644
 +
  [target.'cfg(target_os = "windows")'.dependencies]
  browser-pane = { path = "../../crates/browser-pane", features = ["engine"] }
- windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_Networking_WinSock", "Win32_Storage_FileSystem", "Win32_System_Console", "Win32_System_Diagnostics_Debug", "Win32_System_Diagnostics_ToolHelp", "Win32_System_JobObjects", "Win32_System_LibraryLoader", "Win32_System_Memory", "Win32_System_Power", "Win32_System_ProcessStatus", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_System_WindowsProgramming", "Win32_UI_Controls", "Win32_UI_WindowsAndMessaging"] }
+ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_Networking_WinSock", "Win32_Storage_FileSystem", "Win32_System_Console", "Win32_System_DataExchange", "Win32_System_Diagnostics_Debug", "Win32_System_Diagnostics_ToolHelp", "Win32_System_JobObjects", "Win32_System_LibraryLoader", "Win32_System_Memory", "Win32_System_Power", "Win32_System_ProcessStatus", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_System_WindowsProgramming", "Win32_UI_Controls", "Win32_UI_WindowsAndMessaging"] }
 diff --git a/apps/desktop/src/workspace/lifecycle/launch/last_exit/os.rs b/apps/desktop/src/workspace/lifecycle/launch/last_exit/os.rs
 index 35c7dc2..e299da9 100644
 --- a/apps/desktop/src/workspace/lifecycle/launch/last_exit/os.rs
@@ -72,13 +72,13 @@ index 3c3f9cb..41aa19b 100644
  struct LocalStateOsCrypt {
      #[serde(default)]
 diff --git a/crates/browser-pane/src/installer.rs b/crates/browser-pane/src/installer.rs
-index a6ad4f9..1e93c67 100644
+index df4e00a..818331b 100644
 --- a/crates/browser-pane/src/installer.rs
 +++ b/crates/browser-pane/src/installer.rs
 @@ -18,22 +18,22 @@ use sha2::{Digest, Sha256};
  /// protocol change); a release of a newer CEF with the same revision is an update for every app
  /// that accepts it.
- pub const ENGINE_REVISION: u32 = 36;
+ pub const ENGINE_REVISION: u32 = 37;
 -#[cfg(not(any(windows, target_os = "linux")))]
 +#[cfg(not(any(windows, target_os = "linux", target_os = "android")))]
  pub const ENGINE_BUNDLE_NAME: &str = "OpenCode Browser Engine.app";
