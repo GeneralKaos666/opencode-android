@@ -3,23 +3,22 @@
 The OpenCode (Rune) desktop client, built natively for Termux/aarch64 (bionic) and run as an X11
 client of `termux-x11`. No proot, no glibc.
 
-It is an add-on, not a standalone app: it ships no server and attaches to the local service from
-`opencode`. The package depends on `opencode`, so apt installs it with the GUI. Start
-`opencode serve --service` before launching the GUI.
+It is an add-on, not a standalone app: it ships no server and uses the local service from
+`opencode`. The package depends on `opencode`, so apt installs it with the GUI. If no service is
+running, the GUI starts `opencode serve --service` itself; starting it first is optional.
 
 ## Runtime
 
 ```sh
 pkg install opencode-rune    # pulls in opencode from the same repo
-opencode serve --service     # the GUI attaches to this local service
 termux-x11 :0 &              # or open the Termux:X11 app; display :0
 opencode-rune
 ```
 
 The wrapper sets `DISPLAY=:0`, `WGPU_BACKEND=vulkan`, the lavapipe ICD
-(`mesa-vulkan-icd-swrast`), and reads `$XDG_STATE_HOME/opencode/service-android-termux.json` to pass
-`--server http://127.0.0.1:<port>` with `OPENCODE_DESKTOP_SERVER_CHANNEL=android-termux` (the GUI
-reads that file for the service password).
+(`mesa-vulkan-icd-swrast`), and `OPENCODE_DESKTOP_SERVER_CHANNEL=android-termux`. The GUI reads
+`$XDG_STATE_HOME/opencode/service-android-termux.json` for the service password, starts
+`opencode serve --service` when none is running, and replaces a stale registration.
 
 ## Sources and patches
 
@@ -49,6 +48,9 @@ automatically), and optionally `OPENCODE_RUNE_REV`, `RUNE_REV` or
 - `crates/terminal/build.rs`: Android ABIs for Ghostty VT plus the `ANDROID_NDK_HOME` preflight.
 - `crates/opencode-kit/src/local_service.rs`: `OPENCODE_DESKTOP_SERVER_CHANNEL=<name>` reads
   `service-<name>.json` (Termux registers `service-android-termux.json`).
+- `apps/desktop/src/workspace/servers/sidecar/mod.rs`: the service manager waits on the same
+  `service-<name>.json`, so a launch with no service starts one and adopts the registration
+  instead of timing out on `service.json`.
 - `crates/browser-pane` and `apps/desktop`: compile the engine protocol on Android with no
   engine artifact (`EngineStatus::Unsupported`, no download/spawn).
 - `rust-toolchain.toml`: left at 1.100.1 for Cargo features; it does not change TLS.

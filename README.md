@@ -212,14 +212,13 @@ standalone app: it has no server of its own and uses the local service from
 
 ```sh
 pkg install opencode-rune    # pulls in opencode from the same repo
-opencode serve --service     # start the service the GUI connects to
 termux-x11 :0 &              # or open the Termux:X11 app; display :0
 opencode-rune
 ```
 
-`pkg install opencode-rune` pulls in `opencode` automatically. The GUI
-cannot start the service for you, so start `opencode serve --service`
-before launching `opencode-rune`.
+`pkg install opencode-rune` pulls in `opencode` automatically. If no
+service is running, the GUI starts `opencode serve --service` itself;
+starting it first is optional.
 
 The wrapper sets `DISPLAY=:0`, uses Vulkan through lavapipe, and connects
 to Termux's registered OpenCode service

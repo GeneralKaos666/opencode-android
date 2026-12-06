@@ -375,3 +375,32 @@ index fb184ed..425f263 100644
 +# aborts with "out of TLS keys" on this app (more than 128 thread_locals).
 +channel = "1.100.1"
  components = ["clippy", "rustfmt"]
+diff --git a/apps/desktop/src/workspace/servers/sidecar/mod.rs b/apps/desktop/src/workspace/servers/sidecar/mod.rs
+index 083205c..4583f50 100644
+--- a/apps/desktop/src/workspace/servers/sidecar/mod.rs
++++ b/apps/desktop/src/workspace/servers/sidecar/mod.rs
+@@ -365,15 +365,21 @@ fn lookup_env(env: Option<&BTreeMap<String, String>>, key: &str) -> Option<std::
+ 
+ fn registration_file(reuse: bool, isolated: bool, env: Option<&BTreeMap<String, String>>) -> Option<PathBuf> {
+     let var = |k: &str| lookup_env(env, k);
++    // Termux's OpenCode registers under its own channel (`service-android-termux.json`); any
++    // channel name reads `service-<channel>.json`, `service.json` when unset.
++    let channel = var("OPENCODE_DESKTOP_SERVER_CHANNEL").and_then(|c| c.into_string().ok());
++    let name = match channel.as_deref() {
++        Some("local") => "service-local.json".to_owned(),
++        Some(c) if !c.is_empty() => format!("service-{c}.json"),
++        _ => "service.json".to_owned(),
++    };
+     if reuse {
+         if let Some(custom) = var("OPENCODE_DESKTOP_REUSE_SERVICE_FILE").filter(|v| !v.is_empty()) {
+             return Some(PathBuf::from(custom));
+         }
+-        return service::state_dir_with(var).map(|d| d.join("opencode").join("service.json"));
++        return service::state_dir_with(var).map(|d| d.join("opencode").join(name));
+     }
+     let state = if isolated { crate::dirs::data()? } else { service::state_dir_with(var)? };
+-    let local = var("OPENCODE_DESKTOP_SERVER_CHANNEL").is_some_and(|v| v == "local");
+-    let name = if local { "service-local.json" } else { "service.json" };
+     Some(state.join("opencode").join(name))
+ }
+ 

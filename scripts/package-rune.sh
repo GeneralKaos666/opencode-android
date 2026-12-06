@@ -87,25 +87,16 @@ BIN="$PREFIX/libexec/opencode-rune/opencode-desktop"
 export DISPLAY
 
 # Termux's OpenCode service registers under its own channel and binds 0.0.0.0; the GUI speaks to
-# 127.0.0.1 and reads the same file for its Basic-auth password.
-STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/opencode"
-REGISTRATION="$STATE_DIR/service-android-termux.json"
-if [ -z "${OPENCODE_DESKTOP_SERVER_CHANNEL:-}" ] && [ -f "$REGISTRATION" ]; then
-    export OPENCODE_DESKTOP_SERVER_CHANNEL=android-termux
-fi
+# 127.0.0.1 and reads the same file for its Basic-auth password. Set the channel even before the
+# file exists, so a GUI launch with no service spawns one and waits on the same registration. The
+# GUI resolves the registered service itself; passing --server here would disable that manager and
+# leave a stale registration after a reboot unreachable.
+export OPENCODE_DESKTOP_SERVER_CHANNEL="${OPENCODE_DESKTOP_SERVER_CHANNEL:-android-termux}"
 
 # Vulkan through lavapipe: the other installed ICDs do not expose VK_KHR_xlib_surface.
 export WGPU_BACKEND="${WGPU_BACKEND:-vulkan}"
 if [ -z "${VK_ICD_FILENAMES:-}" ] && [ -f "$PREFIX/share/vulkan/icd.d/lvp_icd.aarch64.json" ]; then
     export VK_ICD_FILENAMES="$PREFIX/share/vulkan/icd.d/lvp_icd.aarch64.json"
-fi
-
-if [ "$#" -eq 0 ] && [ -f "$REGISTRATION" ]; then
-    url="$(sed -n 's/.*"url":"\(http[^"]*\)".*/\1/p' "$REGISTRATION")"
-    case "$url" in
-        http://0.0.0.0:*) set -- --server "http://127.0.0.1:${url##*:}" ;;
-        http://*) set -- --server "$url" ;;
-    esac
 fi
 
 exec "$BIN" "$@"
@@ -128,8 +119,8 @@ cat > "$PREFIX_DIR/share/doc/$PKG/README" <<'REOF'
 opencode-rune is the OpenCode (Rune) desktop GUI built for Termux (aarch64, bionic).
 
 It is an add-on, not a standalone app: it ships no server. The package depends on `opencode`, so
-apt installs the TUI with the GUI. Start `opencode serve --service` before launching. The wrapper
-connects to that service through the registration in
+apt installs the TUI with the GUI. If no service is running, the GUI starts
+`opencode serve --service` itself. The wrapper connects to that service through the registration in
 $XDG_STATE_HOME/opencode/service-android-termux.json.
 
 It is an X11 client: start a display first (`termux-x11 :0 &`, or the Termux:X11 app), then run
