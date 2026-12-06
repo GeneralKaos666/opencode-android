@@ -104,6 +104,11 @@ independently, so a GUI release does not evict the TUI package.
 
 Normally there is nothing to bump: scheduled runs follow upstream tags.
 
+`scripts/fetch-rune.sh` applies each patch with fallbacks: exact `git apply`, then
+`git apply --3way` (upstream moved lines), then `patch --fuzz=2` (shifted context). The
+fallbacks keep a tag build alive when upstream only moves code around; a patch still fails
+loudly when the changed lines themselves no longer exist.
+
 1. If upstream changed the patch context, regenerate both patches against the new commits
    (`git apply --check` must pass on fresh clones).
 2. To pin a build, set `OPENCODE_RUNE_TAG` (its commit is resolved automatically) and optionally

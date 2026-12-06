@@ -39,20 +39,46 @@ clone_at() {
 }
 
 apply_patch() {
-    local dir="$1" patch="$2"
+    local dir="$1" patch="$2" name
+    name="$(basename "$patch")"
     if [ ! -d "$dir/.git" ]; then
         # Extracted crate (crates.io tarball): plain patch, never the enclosing checkout.
-        (cd "$dir" && patch -p1 -s -N < "$patch")
-        echo "applied: $(basename "$patch")"
+        # Fuzz absorbs moved context; the dry run keeps a generated tree unchanged on failure.
+        if patch -d "$dir" -p1 -N -s --fuzz=2 --dry-run < "$patch" >/dev/null 2>&1; then
+            patch -d "$dir" -p1 -N -s --fuzz=2 --no-backup-if-mismatch < "$patch"
+        else
+            echo "patch failed: $name" >&2
+            exit 1
+        fi
+        echo "applied: $name"
         return
     fi
     if git -C "$dir" apply --reverse --check "$patch" >/dev/null 2>&1; then
-        echo "already applied: $(basename "$patch")"
+        echo "already applied: $name"
         return
     fi
-    git -C "$dir" apply --check "$patch"
-    git -C "$dir" apply "$patch"
-    echo "applied: $(basename "$patch")"
+    # Exact context first: the normal path, and the only one that guarantees the
+    # tree matches the patch byte for byte.
+    if git -C "$dir" apply --check "$patch" >/dev/null 2>&1; then
+        git -C "$dir" apply "$patch"
+        echo "applied: $name"
+        return
+    fi
+    # Upstream moved lines: let git merge the hunks against the pre-image blobs.
+    if git -C "$dir" apply --3way --check "$patch" >/dev/null 2>&1; then
+        git -C "$dir" apply --3way "$patch" >/dev/null
+        echo "applied (3way): $name"
+        return
+    fi
+    # Last resort: tolerate shifted context. A dry run first, so a stale patch never
+    # leaves a half-patched checkout behind.
+    if patch -d "$dir" -p1 -N -s --fuzz=2 --dry-run < "$patch" >/dev/null 2>&1; then
+        patch -d "$dir" -p1 -N -s --fuzz=2 --no-backup-if-mismatch < "$patch"
+        echo "applied (fuzz): $name"
+        return
+    fi
+    echo "patch failed: $name (context changed; regenerate it against the new rev)" >&2
+    exit 1
 }
 
 mkdir -p "$WORK"
