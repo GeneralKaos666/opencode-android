@@ -30,7 +30,7 @@ EOF
     run python3 "$REPO_ROOT/scripts/patch-opencode-rune-deps.py" "$APP"
     assert_success
     assert_contains "$output" "patched:"
-    grep -F 'rune = { path = "../rune/crates/rune", default-features = false, features = ["accessibility", "android-x11", "dbus", "metal-backend", "svg"] }' "$APP/Cargo.toml"
+    grep -F 'rune = { path = "../rune/crates/rune", default-features = false, features = ["accessibility", "android-desktop", "dbus", "metal-backend", "svg"] }' "$APP/Cargo.toml"
     grep -F 'rune-kit = { path = "../rune/crates/rune-kit" }' "$APP/Cargo.toml"
     grep -F 'procwatch = { path = "../rune/crates/procwatch" }' "$APP/Cargo.toml"
     grep -F 'wgpu-hal = { path = "../rune/vendor/wgpu-hal" }' "$APP/Cargo.toml"

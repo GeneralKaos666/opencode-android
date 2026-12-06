@@ -43,10 +43,11 @@ VENDOR_PATHS = {
     "accesskit_atspi_common": "../rune/vendor/accesskit_atspi_common",
 }
 
-# The Android build needs Rune's X11 backend instead of the native Android host.
+# The Android build needs Rune's desktop backends (Wayland, or X11 through termux-x11) instead of
+# the native Android host.
 RUNE_LINE = (
     'rune = { path = "../rune/crates/rune", default-features = false, '
-    'features = ["accessibility", "android-x11", "dbus", "metal-backend", "svg"] }'
+    'features = ["accessibility", "android-desktop", "dbus", "metal-backend", "svg"] }'
 )
 ARBOARD_LINE = 'arboard = { path = "vendor/arboard" }'
 
