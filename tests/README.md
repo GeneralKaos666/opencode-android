@@ -25,6 +25,7 @@ CI installs it with `apt-get install bats`.
 | `apt-repo.bats` | `scripts/apt-repo.sh`: pool staging, `--keep` pruning, `Packages` + `Release` generation, `InRelease`/`Release.gpg` signing | `dpkg-deb`, `gzip`, `xz` (`gpg` for the signing test only) |
 | `package.bats` | `scripts/package.sh`: artifact names, deb fields (Debian revision, `Conflicts`/`Replaces`), maintainer scripts, pacman `.PKGINFO`/install hooks, `SHA256SUMS` | `zip`, `dpkg-deb`, `xz`, `unzip` |
 | `wrapper.bats` | The shipped wrapper: `.bin` resolution in flat/installed/`$PREFIX` layouts, exit-127 failure mode, no sidecar `.so`, no `LD_PRELOAD`/`patchelf` | same as `package.bats` |
+| `rune-wrapper.bats` | `scripts/rune-wrapper.sh`: Wayland/X11 selection, stale `WAYLAND_DISPLAY`, lavapipe pinning, XAUTHORITY, TLS shim | none |
 | `rune-source.bats` | `scripts/rune-source.sh`: dev-tag and stable-tag package versions, explicit `RUNE_APP_VERSION` override, commit without tag | none (all lookups overridden) |
 | `rune-deps.bats` | `scripts/patch-opencode-rune-deps.py`: rewrites upstream Rune rev pins to sibling path dependencies, adds the arboard patch, fails on unmapped Rune crates | `python3` |
 | `vendor.bats` | Vendored natives: manifest format and checksum match, no checksum sidecars, `scripts/check-elf.sh` gates (bionic aarch64, no glibc/musl/errno shim) + negative gate tests | `readelf`/`nm` (`binutils`) |
