@@ -744,3 +744,106 @@ index 88d8e56..6d70573 100644
  #[cfg(any(target_os = "dragonfly", target_os = "freebsd", target_os = "openbsd"))]
  fn is_main_thread() -> bool {
      use libc::pthread_main_np;
+diff --git a/crates/rune/src/platform/embed.rs b/crates/rune/src/platform/embed.rs
+index e0169530..e150b35c 100644
+--- a/crates/rune/src/platform/embed.rs
++++ b/crates/rune/src/platform/embed.rs
+@@ -5,11 +5,11 @@
+ #![allow(unsafe_code)]
+ 
+ use std::ffi::c_void;
+-#[cfg(target_os = "android")]
++#[cfg(all(target_os = "android", not(feature = "android-desktop")))]
+ use std::ptr::NonNull;
+ #[cfg(target_vendor = "apple")]
+ use std::sync::OnceLock;
+-#[cfg(target_os = "android")]
++#[cfg(all(target_os = "android", not(feature = "android-desktop")))]
+ use std::sync::Mutex;
+ use std::sync::Arc;
+ 
+@@ -24,7 +24,7 @@ use crate::time::Instant;
+ use crate::tooling::AppSpec;
+ #[cfg(target_vendor = "apple")]
+ use crate::tooling::runtime_for;
+-#[cfg(any(target_vendor = "apple", target_os = "android"))]
++#[cfg(any(target_vendor = "apple", all(target_os = "android", not(feature = "android-desktop"))))]
+ use crate::tooling::runtime_for_configured;
+ use crate::window::Missed;
+ 
+@@ -38,10 +38,10 @@ fn shared_gpu() -> Result<Arc<Gpu>, String> {
+         .clone()
+ }
+ 
+-#[cfg(target_os = "android")]
++#[cfg(all(target_os = "android", not(feature = "android-desktop")))]
+ static ANDROID_SHARED_GPU: Mutex<Option<Arc<Gpu>>> = Mutex::new(None);
+ 
+-#[cfg(target_os = "android")]
++#[cfg(all(target_os = "android", not(feature = "android-desktop")))]
+ pub(crate) unsafe fn create_android_surface(
+     instance: &wgpu::Instance,
+     native_window: *mut c_void,
+@@ -64,7 +64,7 @@ pub(crate) unsafe fn create_android_surface(
+     }
+ }
+ 
+-#[cfg(target_os = "android")]
++#[cfg(all(target_os = "android", not(feature = "android-desktop")))]
+ pub(crate) unsafe fn android_gpu_and_surface(
+     native_window: *mut c_void,
+     transparent: bool,
+@@ -230,7 +230,7 @@ impl LayerHostCore {
+         Self::from_gpu_and_surface(gpu, surface, viewport, scale)
+     }
+ 
+-    #[cfg(target_os = "android")]
++    #[cfg(all(target_os = "android", not(feature = "android-desktop")))]
+     unsafe fn from_native_window(
+         native_window: *mut c_void,
+         viewport: (f32, f32),
+@@ -264,7 +264,7 @@ impl LayerHostCore {
+         self.suspended = true;
+     }
+ 
+-    #[cfg(any(target_vendor = "apple", target_os = "android"))]
++    #[cfg(any(target_vendor = "apple", all(target_os = "android", not(feature = "android-desktop"))))]
+     fn attach_surface(
+         &mut self,
+         rt: &mut RuntimeCore,
+@@ -313,7 +313,7 @@ impl LayerHostCore {
+         self.attach_surface(rt, surface, viewport, scale, "CAMetalLayer has no supported wgpu surface configuration")
+     }
+ 
+-    #[cfg(target_os = "android")]
++    #[cfg(all(target_os = "android", not(feature = "android-desktop")))]
+     unsafe fn attach_native_window(
+         &mut self,
+         rt: &mut RuntimeCore,
+@@ -509,7 +509,7 @@ impl<S: 'static> LayerHost<S> {
+     /// `native_window` must be a valid `ANativeWindow` pointer that outlives the attached
+     /// surface (call [`Self::detach_surface`] before `ANativeWindow_release` or returning from
+     /// `SurfaceHolder.Callback.surfaceDestroyed`).
+-    #[cfg(target_os = "android")]
++    #[cfg(all(target_os = "android", not(feature = "android-desktop")))]
+     pub unsafe fn from_native_window(
+         native_window: *mut c_void,
+         spec: &AppSpec<S>,
+@@ -523,7 +523,7 @@ impl<S: 'static> LayerHost<S> {
+         unsafe { Self::from_native_window_configured(native_window, spec, state, viewport, scale, dark, wake, None) }
+     }
+ 
+-    #[cfg(target_os = "android")]
++    #[cfg(all(target_os = "android", not(feature = "android-desktop")))]
+     pub(crate) unsafe fn from_native_window_configured(
+         native_window: *mut c_void,
+         spec: &AppSpec<S>,
+@@ -563,7 +563,7 @@ impl<S: 'static> LayerHost<S> {
+     /// # Safety
+     /// `native_window` must be a valid `ANativeWindow` pointer that outlives the attached
+     /// surface until the next [`Self::detach_surface`] or drop.
+-    #[cfg(target_os = "android")]
++    #[cfg(all(target_os = "android", not(feature = "android-desktop")))]
+     pub unsafe fn attach_native_window(
+         &mut self,
+         native_window: *mut c_void,
