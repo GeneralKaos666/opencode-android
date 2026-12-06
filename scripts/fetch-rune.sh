@@ -70,10 +70,12 @@ apply_patch() {
         echo "applied (3way): $name"
         return
     fi
-    # Last resort: tolerate shifted context. A dry run first, so a stale patch never
-    # leaves a half-patched checkout behind.
-    if patch -d "$dir" -p1 -N -s --fuzz=2 --dry-run < "$patch" >/dev/null 2>&1; then
-        patch -d "$dir" -p1 -N -s --fuzz=2 --no-backup-if-mismatch < "$patch"
+    # Last resort: tolerate shifted context. Fuzz 3 lets a hunk discard all of its
+    # leading/trailing context, which absorbs upstream bumping a line (e.g. a version
+    # constant) inside those three lines. Changed lines still match exactly. A dry run
+    # first, so a stale patch never leaves a half-patched checkout behind.
+    if patch -d "$dir" -p1 -N -s --fuzz=3 --dry-run < "$patch" >/dev/null 2>&1; then
+        patch -d "$dir" -p1 -N -s --fuzz=3 --no-backup-if-mismatch < "$patch"
         echo "applied (fuzz): $name"
         return
     fi
