@@ -70,38 +70,7 @@ fi
     -o "$PREFIX_DIR/libexec/$PKG/libtlskeys.so" "$REPO_ROOT/scripts/tlskeys.c" -ldl
 chmod 755 "$PREFIX_DIR/libexec/$PKG/libtlskeys.so"
 
-cat > "$PREFIX_DIR/bin/$PKG" <<'WEOF'
-#!/data/data/com.termux/files/usr/bin/sh
-# opencode-rune - OpenCode (Rune) GUI on Termux, as an X11 client of termux-x11.
-set -eu
-PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
-# Termux's C++ runtime and the X11/Vulkan libraries the binary dlopens live here; the Android
-# loader does not search it without a path.
-export LD_LIBRARY_PATH="$PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-# More pthread TLS keys than Bionic allows (128); see docs/rune.md.
-export LD_PRELOAD="$PREFIX/libexec/opencode-rune/libtlskeys.so${LD_PRELOAD:+:$LD_PRELOAD}"
-BIN="$PREFIX/libexec/opencode-rune/opencode-desktop"
-[ -x "$BIN" ] || { echo "opencode-rune: missing $BIN" >&2; exit 127; }
-
-: "${DISPLAY:=:0}"
-export DISPLAY
-
-# Termux's OpenCode service registers under its own channel and binds 0.0.0.0; the GUI speaks to
-# 127.0.0.1 and reads the same file for its Basic-auth password. Set the channel even before the
-# file exists, so a GUI launch with no service spawns one and waits on the same registration. The
-# GUI resolves the registered service itself; passing --server here would disable that manager and
-# leave a stale registration after a reboot unreachable.
-export OPENCODE_DESKTOP_SERVER_CHANNEL="${OPENCODE_DESKTOP_SERVER_CHANNEL:-android-termux}"
-
-# Vulkan through lavapipe: the other installed ICDs do not expose VK_KHR_xlib_surface.
-export WGPU_BACKEND="${WGPU_BACKEND:-vulkan}"
-if [ -z "${VK_ICD_FILENAMES:-}" ] && [ -f "$PREFIX/share/vulkan/icd.d/lvp_icd.aarch64.json" ]; then
-    export VK_ICD_FILENAMES="$PREFIX/share/vulkan/icd.d/lvp_icd.aarch64.json"
-fi
-
-exec "$BIN" "$@"
-WEOF
-chmod 755 "$PREFIX_DIR/bin/$PKG"
+install -m 755 "$REPO_ROOT/scripts/rune-wrapper.sh" "$PREFIX_DIR/bin/$PKG"
 
 cat > "$PREFIX_DIR/share/applications/$PKG.desktop" <<DEOF
 [Desktop Entry]
