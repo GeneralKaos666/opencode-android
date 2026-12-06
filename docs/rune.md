@@ -1,7 +1,8 @@
 # opencode-rune (GUI package)
 
-The OpenCode (Rune) desktop client, built natively for Termux/aarch64 (bionic) and run as an X11
-client of `termux-x11`. No proot, no glibc.
+The OpenCode (Rune) desktop client, built natively for Termux/aarch64 (bionic) and run as a
+Wayland client (for example under Plasma) or as an X11 client of `termux-x11`. No proot, no
+glibc.
 
 It is an add-on, not a standalone app: it ships no server and uses the local service from
 `opencode`. The package depends on `opencode`, so apt installs it with the GUI. If no service is
@@ -11,14 +12,20 @@ running, the GUI starts `opencode serve --service` itself; starting it first is 
 
 ```sh
 pkg install opencode-rune    # pulls in opencode from the same repo
+opencode-rune                # inside the Plasma Wayland session
+# or, on an X11 desktop:
 termux-x11 :0 &              # or open the Termux:X11 app; display :0
 opencode-rune
 ```
 
-The wrapper sets `DISPLAY=:0`, `WGPU_BACKEND=vulkan`, the lavapipe ICD
-(`mesa-vulkan-icd-swrast`), and `OPENCODE_DESKTOP_SERVER_CHANNEL=android-termux`. The GUI reads
-`$XDG_STATE_HOME/opencode/service-android-termux.json` for the service password, starts
-`opencode serve --service` when none is running, and replaces a stale registration.
+The wrapper selects the display at launch. When `WAYLAND_DISPLAY` names a
+reachable socket it leaves the Wayland session alone (no `DISPLAY` override, no
+ICD pin), so the Vulkan loader picks the device driver (Adreno) with lavapipe as
+the fallback. Otherwise it uses X11: `DISPLAY` defaults to `:0`, lavapipe is
+pinned through `VK_ICD_FILENAMES`, and `XAUTHORITY` is taken from a running
+Xwayland's `-auth` argument when unset. It always sets
+`LD_LIBRARY_PATH`, `OPENCODE_DESKTOP_SERVER_CHANNEL=android-termux` and, when
+present, the `libtlskeys.so` preload.
 
 ## Sources and patches
 
@@ -38,9 +45,11 @@ automatically), and optionally `OPENCODE_RUNE_REV`, `RUNE_REV` or
 
 `patches/rune-android-x11.patch`:
 
-- winit: on Android, ask for X11 instead of the NativeActivity backend (`android-x11` feature).
-- wgpu-hal: request the X11 WSI extensions on Android (`VK_KHR_xlib_surface`/`xcb`).
-- rune: `android-x11` feature routes `App::run`, window specs, clipboard, `open_url` and the
+- winit: on Android, build the Unix platform with both the X11 and Wayland backends
+  (`android-desktop` feature) instead of the NativeActivity host; winit picks one at runtime.
+- wgpu-hal: request the X11 and Wayland WSI extensions on Android
+  (`VK_KHR_xlib_surface`/`xcb`/`wayland_surface`).
+- rune: `android-desktop` routes `App::run`, window specs, clipboard, `open_url` and the
   `run` export through the desktop path; the Android host stays compiled but unused.
 
 `patches/opencode-rune-android.patch`:
@@ -120,7 +129,12 @@ loudly when the changed lines themselves no longer exist.
 
 ## Known gaps
 
+- Builds run in CI. `make rune` on the device aborts in rustc codegen
+  (Termux rustc 1.100.1) after type checking passes; release binaries come from
+  `.github/workflows/build-rune.yml`.
 - Browser panes show unsupported (no CEF build for Android).
 - The terminal pane needs the local OpenCode server for persistent PTYs; the GUI itself runs
   against the registered service.
 - Native menus are unsupported on Linux/Android; the app logs a warning and continues.
+- Wayland parity follow-ups: KWin global shortcuts (GlobalShortcuts portal), rich clipboard,
+  and any double-decoration or scaling differences.

@@ -92,11 +92,13 @@ apt installs the TUI with the GUI. If no service is running, the GUI starts
 `opencode serve --service` itself. The wrapper connects to that service through the registration in
 $XDG_STATE_HOME/opencode/service-android-termux.json.
 
-It is an X11 client: start a display first (`termux-x11 :0 &`, or the Termux:X11 app), then run
-`opencode-rune`.
+It runs inside a Wayland session (for example Plasma on Termux) or as an X11 client of
+termux-x11. The wrapper selects the session at launch: Wayland when the compositor socket
+is reachable, otherwise X11 on display :0.
 
-Runtime: Vulkan through lavapipe (mesa-vulkan-icd-swrast). Browser panes report unsupported on
-Android (no CEF build); the terminal pane needs a local OpenCode server for persistent PTYs.
+Runtime: on Wayland the Vulkan loader picks the device driver (Adreno) and falls back to
+lavapipe; on X11 the wrapper pins lavapipe (mesa-vulkan-icd-swrast). Browser panes report
+unsupported on Android (no CEF build); the terminal pane needs a local OpenCode server.
 REOF
 
 cat > "$STAGE/DEBIAN/control" <<CEOF
@@ -109,11 +111,12 @@ Priority: optional
 Homepage: https://github.com/GeneralKaos666/opencode-android
 Vcs-Git: https://github.com/GeneralKaos666/opencode-android.git
 Vcs-Browser: https://github.com/GeneralKaos666/opencode-android
-Depends: opencode, libc++, libx11, libxcb, libxkbcommon, libxcursor, libxrandr, libxi, libxinerama, vulkan-loader, mesa-vulkan-icd-swrast | mesa-vulkan-icd-freedreno, fontconfig
+Depends: opencode, libc++, libx11, libxcb, libwayland, libxkbcommon, libxcursor, libxrandr, libxi, libxinerama, vulkan-loader, mesa-vulkan-icd-swrast | mesa-vulkan-icd-freedreno, fontconfig
 Description: OpenCode (Rune) desktop GUI for Termux
- Native aarch64/bionic build of the OpenCode (Rune) desktop client, running as an
- X11 client of termux-x11 without proot or glibc. Depends on opencode; start its
- service with opencode serve --service before launching the GUI.
+ Native aarch64/bionic build of the OpenCode (Rune) desktop client. It runs in a
+ Wayland session (Plasma) or as an X11 client of termux-x11, without proot or
+ glibc. Depends on opencode; start its service with opencode serve --service
+ before launching the GUI.
 CEOF
 
 cat > "$STAGE/DEBIAN/postinst" <<'PEOF'

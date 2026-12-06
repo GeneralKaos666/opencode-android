@@ -53,11 +53,12 @@ service from `opencode`, and its package depends on `opencode`. Run
 - No root. The installer fetches `curl` if needed. The package pulls in
   `ripgrep` and `libc++` automatically.
 
-For the Rune GUI only, you also need Termux:X11 (display `:0`) and Vulkan
-through lavapipe (`mesa-vulkan-icd-swrast`). The GUI package declares those
-dependencies and also depends on `opencode`, so apt installs the TUI with
-it. Start `opencode`'s local service (`opencode serve --service`) before
-launching the GUI.
+For the Rune GUI only, you also need a display: a Wayland session (Plasma on
+Termux) or Termux:X11 with Vulkan through lavapipe
+(`mesa-vulkan-icd-swrast`). The GUI package declares those dependencies and
+also depends on `opencode`, so apt installs the TUI with it. Start
+`opencode`'s local service (`opencode serve --service`) before launching the
+GUI.
 
 ## Install
 
@@ -203,15 +204,18 @@ rm -rf "$PREFIX/libexec/opencode"
 rm -f  "$PREFIX/share/doc/opencode/LICENSE"
 ```
 
-## Rune GUI (Termux:X11)
+## Rune GUI (Wayland or Termux:X11)
 
-`opencode-rune` is the OpenCode (Rune) desktop client. It runs as an X11
-client of `termux-x11`, without proot or glibc. It is an add-on, not a
-standalone app: it has no server of its own and uses the local service from
+`opencode-rune` is the OpenCode (Rune) desktop client. It runs inside a
+Wayland session (for example Plasma on Termux) or as an X11 client of
+`termux-x11`, without proot or glibc. It is an add-on, not a standalone
+app: it has no server of its own and uses the local service from
 `opencode`.
 
 ```sh
 pkg install opencode-rune    # pulls in opencode from the same repo
+opencode-rune                # from the Plasma Wayland session
+# or, on an X11 desktop:
 termux-x11 :0 &              # or open the Termux:X11 app; display :0
 opencode-rune
 ```
@@ -220,8 +224,10 @@ opencode-rune
 service is running, the GUI starts `opencode serve --service` itself;
 starting it first is optional.
 
-The wrapper sets `DISPLAY=:0`, uses Vulkan through lavapipe, and connects
-to Termux's registered OpenCode service
+The wrapper picks the display at launch: Wayland when the compositor
+socket is reachable, otherwise X11 on display `:0`. Under Wayland the
+Vulkan loader uses the device driver (Adreno); on X11 the wrapper pins
+lavapipe. It connects to Termux's registered OpenCode service
 (`$XDG_STATE_HOME/opencode/service-android-termux.json`). The deb ships a
 desktop entry and the upstream icon set, so the app also appears in the
 launcher.
@@ -298,10 +304,12 @@ under `$TMPDIR`, not `/tmp`. Android does not let a non-root app write to
 automatically.
 
 **`opencode-rune` does not open a window or reports no Vulkan device.**
-Start the display first (`termux-x11 :0 &`, display `:0`) and install
-`mesa-vulkan-icd-swrast`. Lavapipe is the only ICD that exposes the X11
-surface extensions. The wrapper sets `DISPLAY`, `WGPU_BACKEND=vulkan` and
-`VK_ICD_FILENAMES` for you.
+Check which session the wrapper picked. In a Wayland session the loader
+uses the device Vulkan driver; on X11 start the display first
+(`termux-x11 :0 &`, display `:0`) and install `mesa-vulkan-icd-swrast`,
+because lavapipe is the only ICD that exposes the X11 surface extensions.
+The wrapper sets `DISPLAY`, `WGPU_BACKEND=vulkan` and `VK_ICD_FILENAMES`
+only on the X11 path.
 
 **`opencode-rune` cannot reach its server.** The GUI is not standalone and
 has no bundled server. Install `opencode`, then start its service with
