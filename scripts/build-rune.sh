@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Build the opencode-rune desktop binary for aarch64-linux-android (Termux, X11 via termux-x11).
+# Build the opencode-rune desktop binary for aarch64-linux-android (Termux, Wayland or X11).
+# Runs in CI; on-device release builds of the final crate are not supported (see docs/rune.md).
 # Needs: Rust with the aarch64-linux-android target, Android NDK, Zig 0.17.x (Ghostty VT build).
 # Env: WORKSPACE, WORK, ANDROID_NDK_HOME (or ANDROID_HOME/ANDROID_SDK_ROOT), ZIG (optional).
 set -euo pipefail
@@ -85,7 +86,17 @@ test -x "$BIN" || { echo "missing built binary: $BIN" >&2; exit 1; }
 # "An `AndroidApp` as passed to android_main() is required to create an `EventLoop` on Android".
 # That happens when `winit/x11` is off; the Rune `android-x11` feature must enable it.
 if grep -a -q 'as passed to android_main()' "$BIN"; then
-    echo "built binary has winit's NativeActivity backend, not X11 (check rune's android-x11 feature)" >&2
+    echo "built binary has winit's NativeActivity backend, not a desktop backend (check rune's android-desktop feature)" >&2
+    exit 1
+fi
+
+# Both display backends must be in the one binary: winit picks one at runtime.
+if ! grep -a -q 'libX11\.so' "$BIN"; then
+    echo "built binary lacks winit's X11 backend (check rune's android-desktop feature)" >&2
+    exit 1
+fi
+if ! grep -a -q 'libwayland-client\.so' "$BIN"; then
+    echo "built binary lacks winit's Wayland backend (check rune's android-desktop feature)" >&2
     exit 1
 fi
 
