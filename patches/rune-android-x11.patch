@@ -6,11 +6,11 @@ index 2f88178..a162677 100644
  autotests = false
  
  [features]
-+# Patch (opencode-rune): use winit's X11 backend on `target_os = "android"` (Termux + termux-x11)
-+# instead of the NativeActivity host. The app builds Rune with `default-features = false`, so
-+# `winit/x11` must be named here; otherwise winit compiles its NativeActivity backend and
-+# `EventLoop::new` panics at startup.
-+android-x11 = ["dep:arboard", "winit/x11"]
++# Patch (opencode-rune): use winit's desktop backends (Wayland, or X11 through termux-x11) on
++# `target_os = "android"` instead of the NativeActivity host. The app builds Rune with
++# `default-features = false`, so both backends must be named here; otherwise winit compiles its
++# NativeActivity backend and `EventLoop::new` panics at startup.
++android-desktop = ["dep:arboard", "winit/x11", "winit/wayland"]
  default = ["accessibility", "audio-decode", "dbus", "embedded-fonts", "hunspell", "metal-backend", "ogg-audio", "png", "svg", "wayland-csd-title", "web-video", "x11", "rune-gpu/default", "rune-image/default", "rune-media/default", "rune-text/default"]
  # Bundle Inter (Regular, Medium, SemiBold; on web also IBM Plex Mono) as the fonts text falls back
  # to when the app registers none. Disable when AppSpec::fonts supplies the app's own fonts to omit
@@ -36,7 +36,7 @@ index 531a954..d5bd902 100644
  //! (`a11y/tree.rs`), runs the actions and sends tree updates. Until a client asks, the runtime
  //! builds nothing.
 -#![cfg_attr(not(all(feature = "accessibility", any(target_os = "windows", target_os = "macos", target_os = "linux", target_os = "android", target_os = "ios"))), allow(dead_code))]
-+#![cfg_attr(any(not(all(feature = "accessibility", any(target_os = "windows", target_os = "macos", target_os = "linux", target_os = "android", target_os = "ios"))), all(target_os = "android", feature = "android-x11")), allow(dead_code, unused_imports))]
++#![cfg_attr(any(not(all(feature = "accessibility", any(target_os = "windows", target_os = "macos", target_os = "linux", target_os = "android", target_os = "ios"))), all(target_os = "android", feature = "android-desktop")), allow(dead_code, unused_imports))]
  
  use std::sync::{Arc, Mutex};
  
@@ -49,7 +49,7 @@ index 0817f79..b389eab 100644
      /// Drain a native window's updates, running `after` (menu callbacks) after each update.
      #[cfg(not(target_arch = "wasm32"))]
 -    #[cfg_attr(not(any(test, target_os = "android")), allow(dead_code))]
-+    #[cfg_attr(any(not(any(test, target_os = "android")), all(target_os = "android", feature = "android-x11")), allow(dead_code))]
++    #[cfg_attr(any(not(any(test, target_os = "android")), all(target_os = "android", feature = "android-desktop")), allow(dead_code))]
      pub(crate) fn drain_window(&self, rt: &mut impl DrainRuntime<S>, after: impl FnMut(bool)) -> WindowRequests
      where S: 'static {
          self.drain_window_with_args(rt, None, None, after)
@@ -62,7 +62,7 @@ index aae2cc5..74ce731 100644
          #[cfg(target_arch = "wasm32")]
          crate::tooling::started(self.try_run());
 -        #[cfg(target_os = "android")]
-+        #[cfg(all(target_os = "android", not(feature = "android-x11")))]
++        #[cfg(all(target_os = "android", not(feature = "android-desktop")))]
          if let Err(err) = self.try_run() {
              eprintln!("rune: android host failed to start: {err}");
          }
@@ -71,7 +71,7 @@ index aae2cc5..74ce731 100644
              eprintln!("rune: iOS host failed to start: {err}");
          }
 -        #[cfg(all(not(target_arch = "wasm32"), not(target_os = "android"), not(target_os = "ios")))]
-+        #[cfg(all(not(target_arch = "wasm32"), not(target_os = "ios"), any(not(target_os = "android"), feature = "android-x11")))]
++        #[cfg(all(not(target_arch = "wasm32"), not(target_os = "ios"), any(not(target_os = "android"), feature = "android-desktop")))]
          crate::tooling::finish_start(self.run_start(crate::tooling::RunScope::Process));
      }
  
@@ -80,7 +80,7 @@ index aae2cc5..74ce731 100644
      }
  
 -    #[cfg(target_os = "android")]
-+    #[cfg(all(target_os = "android", not(feature = "android-x11")))]
++    #[cfg(all(target_os = "android", not(feature = "android-desktop")))]
      pub fn try_run(self) -> Result<(), String> {
          crate::platform::android::run(self)
      }
@@ -89,13 +89,13 @@ index aae2cc5..74ce731 100644
      }
  
 -    #[cfg(all(not(target_arch = "wasm32"), not(target_os = "android"), not(target_os = "ios")))]
-+    #[cfg(all(not(target_arch = "wasm32"), not(target_os = "ios"), any(not(target_os = "android"), feature = "android-x11")))]
++    #[cfg(all(not(target_arch = "wasm32"), not(target_os = "ios"), any(not(target_os = "android"), feature = "android-desktop")))]
      pub fn try_run(self) -> Result<(), String> {
          crate::tooling::finish_try_start(self.run_start(crate::tooling::RunScope::Scoped))
      }
  
 -    #[cfg(all(not(target_arch = "wasm32"), not(target_os = "android"), not(target_os = "ios")))]
-+    #[cfg(all(not(target_arch = "wasm32"), not(target_os = "ios"), any(not(target_os = "android"), feature = "android-x11")))]
++    #[cfg(all(not(target_arch = "wasm32"), not(target_os = "ios"), any(not(target_os = "android"), feature = "android-desktop")))]
      fn run_start(mut self, scope: crate::tooling::RunScope) -> Result<(), crate::tooling::StartError> {
          let (args, extra) = match self.argv.take() {
              Some(argv) => Args::try_parse_from(argv)?,
@@ -108,7 +108,7 @@ index 8dbf2ae..4287a22 100644
  use crate::Runtime;
  
 -#[cfg(any(target_os = "android", test))]
-+#[cfg(any(all(target_os = "android", not(feature = "android-x11")), test))]
++#[cfg(any(all(target_os = "android", not(feature = "android-desktop")), test))]
  mod android;
  #[cfg(test)]
  mod android_tests;
@@ -117,7 +117,7 @@ index 8dbf2ae..4287a22 100644
      /// Straight-alpha sRGB RGBA8 retained beside the encoded PNG so Windows (`CF_DIBV5`) and
      /// Linux (`arboard`) write without decoding the PNG back to pixels.
 -    #[cfg(any(target_os = "windows", x11))]
-+    #[cfg(any(target_os = "windows", x11, feature = "android-x11"))]
++    #[cfg(any(target_os = "windows", x11, feature = "android-desktop"))]
      encoded_rgba: Option<(u32, u32, Arc<[u8]>)>,
      stamp: Option<WriteStamp>,
      copy_image_id: Option<u64>,
@@ -126,7 +126,7 @@ index 8dbf2ae..4287a22 100644
              secret: None,
              image: None,
 -            #[cfg(any(target_os = "windows", x11))]
-+            #[cfg(any(target_os = "windows", x11, feature = "android-x11"))]
++            #[cfg(any(target_os = "windows", x11, feature = "android-desktop"))]
              encoded_rgba: None,
              stamp: None,
              copy_image_id: None,
@@ -135,7 +135,7 @@ index 8dbf2ae..4287a22 100644
          if png_bytes.len() > MAX_IMAGE_BYTES { return Err(CopyImageError::TooLarge); }
          let png = ClipboardImage::from_png(png_bytes).ok_or(CopyImageError::TooLarge)?;
 -        #[cfg(any(target_os = "windows", x11))]
-+        #[cfg(any(target_os = "windows", x11, feature = "android-x11"))]
++        #[cfg(any(target_os = "windows", x11, feature = "android-desktop"))]
          { self.encoded_rgba = Some((w, h, Arc::from(rgba))); }
          self.content = std::mem::take(&mut self.content).with_image(png);
          Ok(())
@@ -144,7 +144,7 @@ index 8dbf2ae..4287a22 100644
              secret: Some(Arc::new(Unwritten(slot.clone()))),
              image: None,
 -            #[cfg(any(target_os = "windows", x11))]
-+            #[cfg(any(target_os = "windows", x11, feature = "android-x11"))]
++            #[cfg(any(target_os = "windows", x11, feature = "android-desktop"))]
              encoded_rgba: None,
              stamp: None,
              copy_image_id: None,
@@ -157,7 +157,7 @@ index d46bd89..f511c29 100644
      }
      /// Decodes the PNG to 8-bit RGBA, for clipboards that take pixels.
 -    #[cfg(any(target_os = "windows", x11))]
-+    #[cfg(any(target_os = "windows", x11, feature = "android-x11"))]
++    #[cfg(any(target_os = "windows", x11, feature = "android-desktop"))]
      pub(crate) fn to_rgba(&self) -> Option<image::RgbaImage> {
          crate::image::png_rgba8(&self.png).ok()
      }
@@ -170,12 +170,12 @@ index 7e26080..06ad452 100644
      #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
      { WorkerSlot::with_open(LinuxBoard::open, true) }
 -    #[cfg(any(target_os = "macos", target_os = "windows"))]
-+    #[cfg(any(target_os = "macos", target_os = "windows", all(target_os = "android", feature = "android-x11")))]
++    #[cfg(any(target_os = "macos", target_os = "windows", all(target_os = "android", feature = "android-desktop")))]
      { WorkerSlot::with_open(|| arboard::Clipboard::new().ok(), true) }
      #[cfg(target_os = "ios")]
      { WorkerSlot::with_open(ios::open, true) }
 -    #[cfg(target_os = "android")]
-+    #[cfg(all(target_os = "android", not(feature = "android-x11")))]
++    #[cfg(all(target_os = "android", not(feature = "android-desktop")))]
      { WorkerSlot::with_open(android::open, true) }
  }
  
@@ -184,7 +184,7 @@ index 7e26080..06ad452 100644
  }
  
 -#[cfg(not(any(target_os = "ios", target_os = "android", wayland_only)))]
-+#[cfg(all(not(target_os = "ios"), any(not(target_os = "android"), feature = "android-x11"), not(wayland_only)))]
++#[cfg(all(not(target_os = "ios"), any(not(target_os = "android"), feature = "android-desktop"), not(wayland_only)))]
  impl Backend for arboard::Clipboard {
      fn write(&mut self, copy: &ClipboardWrite) -> Result<(), String> { write(self, copy) }
      fn write_offer(&mut self, offer: &ClipboardOffer, secret: bool) -> Result<(), String> {
@@ -193,11 +193,11 @@ index 7e26080..06ad452 100644
          #[cfg(not(target_os = "windows"))]
          let html = self.get().html().ok().filter(|h| !h.is_empty() && h.len() <= html::MAX_RICH_BYTES);
 -        #[cfg(any(target_os = "windows", all(unix, not(any(target_os = "ios", target_os = "android")))))]
-+        #[cfg(any(target_os = "windows", all(unix, all(not(target_os = "ios"), any(not(target_os = "android"), feature = "android-x11")))))]
++        #[cfg(any(target_os = "windows", all(unix, all(not(target_os = "ios"), any(not(target_os = "android"), feature = "android-desktop")))))]
          let image = all.then(|| self.get_image().ok()).flatten()
              .and_then(|i| u32::try_from(i.width).ok().zip(u32::try_from(i.height).ok()).and_then(|(w, h)| ClipboardImage::from_rgba(w, h, &i.bytes)));
 -        #[cfg(not(any(target_os = "windows", all(unix, not(any(target_os = "ios", target_os = "android"))))))]
-+        #[cfg(not(any(target_os = "windows", all(unix, all(not(target_os = "ios"), any(not(target_os = "android"), feature = "android-x11"))))))]
++        #[cfg(not(any(target_os = "windows", all(unix, all(not(target_os = "ios"), any(not(target_os = "android"), feature = "android-desktop"))))))]
          let image: Option<ClipboardImage> = None;
          let files = if all { self.get().file_list().unwrap_or_default() } else { Vec::new() };
          if text.is_none() && html.is_none() && image.is_none() && files.is_empty() { return None; }
@@ -206,7 +206,7 @@ index 7e26080..06ad452 100644
  }
  
 -#[cfg(not(any(target_os = "ios", target_os = "android", wayland_only)))]
-+#[cfg(all(not(target_os = "ios"), any(not(target_os = "android"), feature = "android-x11"), not(wayland_only)))]
++#[cfg(all(not(target_os = "ios"), any(not(target_os = "android"), feature = "android-desktop"), not(wayland_only)))]
  fn write(cb: &mut arboard::Clipboard, copy: &ClipboardWrite) -> Result<(), String> {
      let content = &copy.content;
      if copy.clear_after.is_none() && content.is_rich() {
@@ -215,7 +215,7 @@ index 7e26080..06ad452 100644
  /// An image write never falls through to `set_text` when pixel extraction fails: returning an
  /// error leaves the existing clipboard contents untouched instead of wiping them with empty text.
 -#[cfg(any(target_os = "windows", x11))]
-+#[cfg(any(target_os = "windows", x11, feature = "android-x11"))]
++#[cfg(any(target_os = "windows", x11, feature = "android-desktop"))]
  pub(super) enum OneForm<'a> {
      Files(&'a [std::path::PathBuf]),
      Image { png: &'a [u8], width: u32, height: u32, rgba: std::borrow::Cow<'a, [u8]> },
@@ -224,7 +224,7 @@ index 7e26080..06ad452 100644
  }
  
 -#[cfg(any(target_os = "windows", x11))]
-+#[cfg(any(target_os = "windows", x11, feature = "android-x11"))]
++#[cfg(any(target_os = "windows", x11, feature = "android-desktop"))]
  pub(super) fn prepare_one_form(copy: &ClipboardWrite) -> Result<OneForm<'_>, String> {
      let content = &copy.content;
      if !content.files().is_empty() { return Ok(OneForm::Files(content.files())); }
@@ -233,7 +233,7 @@ index 7e26080..06ad452 100644
  }
  
 -#[cfg(any(target_os = "windows", x11))]
-+#[cfg(any(target_os = "windows", x11, feature = "android-x11"))]
++#[cfg(any(target_os = "windows", x11, feature = "android-desktop"))]
  fn write_one_form(cb: &mut arboard::Clipboard, copy: &ClipboardWrite) -> Result<(), String> {
      let error = |e: arboard::Error| e.to_string();
      match prepare_one_form(copy)? {
@@ -242,7 +242,7 @@ index 7e26080..06ad452 100644
  /// Returns straight-alpha sRGB RGBA8 for `image`, borrowing the pre-encoded buffer carried by
  /// `ClipboardWrite` when it matches so `Tx::copy_image` skips decoding its freshly encoded PNG.
 -#[cfg(any(target_os = "windows", x11))]
-+#[cfg(any(target_os = "windows", x11, feature = "android-x11"))]
++#[cfg(any(target_os = "windows", x11, feature = "android-desktop"))]
  fn extract_image_rgba<'a>(
      image: &ClipboardImage,
      pre: Option<&'a (u32, u32, Arc<[u8]>)>,
@@ -251,7 +251,7 @@ index 7e26080..06ad452 100644
  }
  
 -#[cfg(not(any(target_os = "ios", target_os = "android", wayland_only)))]
-+#[cfg(all(not(target_os = "ios"), any(not(target_os = "android"), feature = "android-x11"), not(wayland_only)))]
++#[cfg(all(not(target_os = "ios"), any(not(target_os = "android"), feature = "android-desktop"), not(wayland_only)))]
  fn write_text(cb: &mut arboard::Clipboard, copy: &ClipboardWrite) -> Result<(), arboard::Error> {
      let text = copy.content.text();
      if copy.clear_after.is_none() { return cb.set_text(text); }
@@ -260,7 +260,7 @@ index 7e26080..06ad452 100644
      // SAFETY: `GetClipboardSequenceNumber` takes no pointers and is safe to call from any thread.
      { return Some(unsafe { windows_sys::Win32::System::DataExchange::GetClipboardSequenceNumber() } as u64); }
 -    #[cfg(target_os = "android")]
-+    #[cfg(all(target_os = "android", not(feature = "android-x11")))]
++    #[cfg(all(target_os = "android", not(feature = "android-desktop")))]
      { return crate::platform::android::clipboard_revision(); }
      // Linux has no portable generation counter; compare the current text.
      #[allow(unreachable_code)]
@@ -273,7 +273,7 @@ index 176002d..855aa53 100644
  pub use platform::accent::SystemAccent;
  pub use platform::accent::system_accent;
 -#[cfg(target_os = "android")]
-+#[cfg(all(target_os = "android", not(feature = "android-x11")))]
++#[cfg(all(target_os = "android", not(feature = "android-desktop")))]
  #[doc(hidden)]
  pub use platform::android as __android;
  pub use platform::app_icon::AppIcon;
@@ -282,7 +282,7 @@ index 176002d..855aa53 100644
  macro_rules! android_main {
      ($entry:path) => {
 -        #[cfg(target_os = "android")]
-+        #[cfg(all(target_os = "android", not(feature = "android-x11")))]
++        #[cfg(all(target_os = "android", not(feature = "android-desktop")))]
          const _: () = {
              #[unsafe(no_mangle)]
              pub unsafe extern "system" fn JNI_OnLoad(
@@ -295,8 +295,8 @@ index fc0f08e..b1f8d4b 100644
      /// Opens `link` on Unix desktop with an optional Wayland `XDG_ACTIVATION_TOKEN`, or records
      /// it off a live window.
 -    #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
-+    #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios")), any(not(target_os = "android"), feature = "android-x11")))]
-+    #[cfg_attr(all(target_os = "android", feature = "android-x11"), allow(dead_code))]
++    #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios")), any(not(target_os = "android"), feature = "android-desktop")))]
++    #[cfg_attr(all(target_os = "android", feature = "android-desktop"), allow(dead_code))]
      pub(crate) fn open_link_with_token(&mut self, link: &Link, token: Option<&str>) -> Result<(), OpenUrlError> {
          if !self.open_urls_natively {
              self.push_url_request(link.url.clone());
@@ -305,7 +305,7 @@ index fc0f08e..b1f8d4b 100644
  }
  
 -#[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
-+#[cfg(all(unix, not(any(target_os = "macos", target_os = "ios")), any(not(target_os = "android"), feature = "android-x11")))]
++#[cfg(all(unix, not(any(target_os = "macos", target_os = "ios")), any(not(target_os = "android"), feature = "android-desktop")))]
  fn open(url: &str) -> Result<(), OpenUrlError> {
      wayland::open_xdg(url, None)
  }
@@ -314,7 +314,7 @@ index fc0f08e..b1f8d4b 100644
  }
  
 -#[cfg(target_os = "android")]
-+#[cfg(all(target_os = "android", not(feature = "android-x11")))]
++#[cfg(all(target_os = "android", not(feature = "android-desktop")))]
  fn open(url: &str) -> Result<(), OpenUrlError> {
      crate::platform::android::open_url(url).map_err(OpenUrlError::Failed)
  }
@@ -333,7 +333,7 @@ index 688075f..fc9c709 100644
  /// Spawns `xdg-open` non-blockingly and reaps the child in a detached thread so it never blocks
  /// the UI thread or lingers as a zombie.
 -#[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
-+#[cfg(all(unix, not(any(target_os = "macos", target_os = "ios")), any(not(target_os = "android"), feature = "android-x11")))]
++#[cfg(all(unix, not(any(target_os = "macos", target_os = "ios")), any(not(target_os = "android"), feature = "android-desktop")))]
  pub(crate) fn open_xdg(url: &str, activation_token: Option<&str>) -> Result<(), super::OpenUrlError> {
      let mut child = build_xdg_open_command(url, activation_token)
          .spawn()
@@ -346,7 +346,7 @@ index 7abd08f..03721bf 100644
  #[cfg(any(test, target_os = "macos"))]
  pub(crate) mod display_link_machine;
 -#[cfg(target_os = "android")]
-+#[cfg(all(target_os = "android", not(feature = "android-x11")))]
++#[cfg(all(target_os = "android", not(feature = "android-desktop")))]
  pub mod android;
  #[cfg(all(test, not(target_os = "android")))]
  pub(crate) mod android;
@@ -359,7 +359,7 @@ index 249364b..d54fe9f 100644
  
      #[inline]
 -    #[cfg_attr(not(any(target_arch = "wasm32", target_os = "android", test)), allow(dead_code))]
-+    #[cfg_attr(any(not(any(target_arch = "wasm32", target_os = "android", test)), all(target_os = "android", feature = "android-x11")), allow(dead_code))]
++    #[cfg_attr(any(not(any(target_arch = "wasm32", target_os = "android", test)), all(target_os = "android", feature = "android-desktop")), allow(dead_code))]
      pub(in crate::runtime) fn take_key_consumed(&mut self) -> bool {
          std::mem::take(&mut self.last_key_consumed)
      }
@@ -371,7 +371,7 @@ index 33e0c02..b3ee8ea 100644
      /// Commits any open composition at the input method's own request (for example Android's
      /// `InputConnection.finishComposingText`) without requesting a platform IME restart.
      #[cfg(any(target_os = "android", test))]
-+    #[cfg_attr(all(target_os = "android", feature = "android-x11"), allow(dead_code))]
++    #[cfg_attr(all(target_os = "android", feature = "android-desktop"), allow(dead_code))]
      pub(crate) fn finish_composition_from_ime(&mut self) {
          self.frame.queue.push(Action::FinishIme { reset_ime: false });
      }
@@ -379,7 +379,7 @@ index 33e0c02..b3ee8ea 100644
      /// Routes committed soft-keyboard text into the focused secure field as `Key::Text`,
      /// keeping `TextEdit::ime` closed to composition on passwords (matching `web_secure`).
      #[cfg(any(target_os = "android", test))]
-+    #[cfg_attr(all(target_os = "android", feature = "android-x11"), allow(dead_code))]
++    #[cfg_attr(all(target_os = "android", feature = "android-desktop"), allow(dead_code))]
      pub(crate) fn commit_secure_text(&mut self, text: String) -> bool {
          if text.is_empty()
              || !self.has_secure_focus()
@@ -388,7 +388,7 @@ index 33e0c02..b3ee8ea 100644
      /// kept focus.
      #[inline]
 -    #[cfg_attr(not(any(target_os = "android", target_os = "ios", test)), allow(dead_code))]
-+    #[cfg_attr(any(not(any(target_os = "android", target_os = "ios", test)), all(target_os = "android", feature = "android-x11")), allow(dead_code))]
++    #[cfg_attr(any(not(any(target_os = "android", target_os = "ios", test)), all(target_os = "android", feature = "android-desktop")), allow(dead_code))]
      pub(crate) fn take_field_tap(&mut self) -> bool {
          std::mem::take(&mut self.edit.field_tap)
      }
@@ -397,7 +397,7 @@ index 33e0c02..b3ee8ea 100644
      /// Returns and clears whether the most recently dispatched key press was consumed by Rune.
      #[inline]
 -    #[cfg_attr(not(any(target_arch = "wasm32", target_os = "android", test)), allow(dead_code))]
-+    #[cfg_attr(any(not(any(target_arch = "wasm32", target_os = "android", test)), all(target_os = "android", feature = "android-x11")), allow(dead_code))]
++    #[cfg_attr(any(not(any(target_arch = "wasm32", target_os = "android", test)), all(target_os = "android", feature = "android-desktop")), allow(dead_code))]
      pub(crate) fn take_key_consumed(&mut self) -> bool {
          self.kbd.take_key_consumed()
      }
@@ -410,7 +410,7 @@ index 2259ecb..40dd8dd 100644
      /// Takes the next queued text menu for a host with `host.text_menus`, marking it open.
      /// Returns `None` when no text menu is waiting or one is already open.
 -    #[cfg_attr(not(any(target_os = "android", target_os = "ios", test)), allow(dead_code))]
-+    #[cfg_attr(any(not(any(target_os = "android", target_os = "ios", test)), all(target_os = "android", feature = "android-x11")), allow(dead_code))]
++    #[cfg_attr(any(not(any(target_os = "android", target_os = "ios", test)), all(target_os = "android", feature = "android-desktop")), allow(dead_code))]
      pub(crate) fn take_text_menu(&mut self) -> Option<Show> {
          if !self.host.text_menus || self.host.popups.is_open() {
              return None;
@@ -423,7 +423,7 @@ index bd77f5e..5bce7ce 100644
  //! collapses to empty; holding a handle at a viewport's top or bottom edge drives the runtime's
  //! shared `edge_scroll` machine.
 -#![cfg_attr(not(any(target_os = "android", target_os = "ios", test)), allow(dead_code))]
-+#![cfg_attr(any(not(any(target_os = "android", target_os = "ios", test)), all(target_os = "android", feature = "android-x11")), allow(dead_code))]
++#![cfg_attr(any(not(any(target_os = "android", target_os = "ios", test)), all(target_os = "android", feature = "android-desktop")), allow(dead_code))]
  
  use super::*;
  use super::selectable::phase;
@@ -435,7 +435,7 @@ index f018b78..55eaac1 100644
          PeerSubscription { id, shared: Rc::downgrade(self) }
      }
  
-+    #[cfg_attr(all(target_os = "android", feature = "android-x11"), allow(dead_code))]
++    #[cfg_attr(all(target_os = "android", feature = "android-desktop"), allow(dead_code))]
      pub(crate) fn update_peer_waker(&self, id: u64, waker: Waker) {
          if let Some(peer) = self.peers.borrow_mut().iter_mut().find(|p| p.id == id) {
              peer.waker = waker;
@@ -443,7 +443,7 @@ index f018b78..55eaac1 100644
      }
  
      #[cfg(any(target_os = "android", test))]
-+    #[cfg_attr(all(target_os = "android", feature = "android-x11"), allow(dead_code))]
++    #[cfg_attr(all(target_os = "android", feature = "android-desktop"), allow(dead_code))]
      pub(crate) fn take_state_for_init(&self) -> S {
          self.take_state()
      }
@@ -452,7 +452,7 @@ index f018b78..55eaac1 100644
      }
  
 -    #[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
-+    #[cfg_attr(any(not(any(target_os = "android", test)), all(target_os = "android", feature = "android-x11")), allow(dead_code))]
++    #[cfg_attr(any(not(any(target_os = "android", test)), all(target_os = "android", feature = "android-desktop")), allow(dead_code))]
      pub(crate) fn update_peer_waker(&mut self, waker: Waker) {
          if let Self::Shared(rt) = self {
              rt.shared.update_peer_waker(rt.peer.id(), waker);
@@ -465,7 +465,7 @@ index bc4daab..f71e871 100644
      }
  
 -    #[cfg(not(target_os = "android"))]
-+    #[cfg(any(not(target_os = "android"), feature = "android-x11"))]
++    #[cfg(any(not(target_os = "android"), feature = "android-desktop"))]
      const fn for_windows(options: crate::RunOptions) -> Self {
          Self {
              accessory: options.accessory,
@@ -474,13 +474,13 @@ index bc4daab..f71e871 100644
  
  pub(crate) fn run_windows(factory: Factory, args: Args, options: crate::RunOptions) -> Result<(), String> {
 -    #[cfg(target_os = "android")]
-+    #[cfg(all(target_os = "android", not(feature = "android-x11")))]
++    #[cfg(all(target_os = "android", not(feature = "android-desktop")))]
      {
          let _ = (args, options);
          return crate::platform::android::run_windows(factory);
      }
 -    #[cfg(not(target_os = "android"))]
-+    #[cfg(any(not(target_os = "android"), feature = "android-x11"))]
++    #[cfg(any(not(target_os = "android"), feature = "android-desktop"))]
      run_configured(factory, args, LaunchConfig::for_windows(options))
  }
  
@@ -492,7 +492,7 @@ index 6cb69f1..40515f7 100644
      Bound { proxy: BoundSink, slot: usize, startup_token: Option<String> },
      /// Non-winit host callback (Android page stack and host-side tests).
      #[cfg(not(target_arch = "wasm32"))]
-+    #[cfg_attr(all(target_os = "android", feature = "android-x11"), allow(dead_code))]
++    #[cfg_attr(all(target_os = "android", feature = "android-desktop"), allow(dead_code))]
      Callback { send: Arc<dyn Fn(WakeEvent) + Send + Sync>, slot: usize },
  }
  
@@ -501,7 +501,7 @@ index 6cb69f1..40515f7 100644
      /// draining requests queued before binding in order outside the route lock.
      #[cfg(not(target_arch = "wasm32"))]
 -    #[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
-+    #[cfg_attr(any(not(any(target_os = "android", test)), all(target_os = "android", feature = "android-x11")), allow(dead_code))]
++    #[cfg_attr(any(not(any(target_os = "android", test)), all(target_os = "android", feature = "android-desktop")), allow(dead_code))]
      pub(crate) fn bind_callback(&self, send: Arc<dyn Fn(WakeEvent) + Send + Sync>, slot: usize) {
          self.native.non_winit.store(true, Ordering::Release);
          let queued = {
@@ -510,14 +510,14 @@ index 6cb69f1..40515f7 100644
  
      /// Publishes readiness for non-winit hosts (Android page stack).
 -    #[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
-+    #[cfg_attr(any(not(any(target_os = "android", test)), all(target_os = "android", feature = "android-x11")), allow(dead_code))]
++    #[cfg_attr(any(not(any(target_os = "android", test)), all(target_os = "android", feature = "android-desktop")), allow(dead_code))]
      pub(crate) fn set_ready(&self, ready: bool) {
          self.native.ready.store(ready, Ordering::Release);
      }
  
      /// Publishes or clears the display scale for non-winit hosts (Android page stack).
 -    #[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
-+    #[cfg_attr(any(not(any(target_os = "android", test)), all(target_os = "android", feature = "android-x11")), allow(dead_code))]
++    #[cfg_attr(any(not(any(target_os = "android", test)), all(target_os = "android", feature = "android-desktop")), allow(dead_code))]
      pub(crate) fn set_non_winit_scale(&self, scale: Option<f64>) {
          let bits = scale
              .filter(|s| s.is_finite() && *s > 0.0)
@@ -530,7 +530,7 @@ index 0bf9fca..1f01660 100644
  pub use pointer_dispatch::PointerDispatch;
  pub use resize_sync::ResizeSync;
 -#[cfg(all(not(target_arch = "wasm32"), not(target_os = "android")))]
-+#[cfg(all(not(target_arch = "wasm32"), any(not(target_os = "android"), feature = "android-x11")))]
++#[cfg(all(not(target_arch = "wasm32"), any(not(target_os = "android"), feature = "android-desktop")))]
  #[cfg_attr(any(target_os = "android", target_os = "ios"), allow(unused_imports))]
  pub use event_loop::run;
  #[cfg(test)]
@@ -543,7 +543,7 @@ index f4b0920..6886196 100644
      let opened = AnyWindowSpec(Box::new(Erased { spec, handle: Some(handle.clone()), secondary: false }));
      OPENED.with(|o| o.borrow_mut().push(opened));
 -    #[cfg(target_os = "android")]
-+    #[cfg(all(target_os = "android", not(feature = "android-x11")))]
++    #[cfg(all(target_os = "android", not(feature = "android-desktop")))]
      crate::platform::android::notify_opened();
      handle
  }
@@ -552,7 +552,7 @@ index f4b0920..6886196 100644
      }
  
 -    #[cfg(any(target_os = "android", test))]
-+    #[cfg(any(all(target_os = "android", not(feature = "android-x11")), test))]
++    #[cfg(any(all(target_os = "android", not(feature = "android-desktop")), test))]
      pub(crate) fn into_android_page(self) -> crate::platform::android::stack::PageEntry {
          self.0.into_android_page()
      }
@@ -561,7 +561,7 @@ index f4b0920..6886196 100644
      #[cfg(not(target_arch = "wasm32"))]
      fn start(self: Box<Self>, inherited: crate::tooling::Args, cx: crate::window::Start<'_>) -> Option<Box<dyn crate::window::AnyHost>>;
 -    #[cfg(any(target_os = "android", test))]
-+    #[cfg(any(all(target_os = "android", not(feature = "android-x11")), test))]
++    #[cfg(any(all(target_os = "android", not(feature = "android-desktop")), test))]
      fn into_android_page(self: Box<Self>) -> crate::platform::android::stack::PageEntry;
      #[cfg(target_arch = "wasm32")]
      fn into_web_island(self: Box<Self>) -> Result<crate::platform::web::PendingIsland, String>;
@@ -570,7 +570,7 @@ index f4b0920..6886196 100644
          crate::window::start(self.spec, self.handle, !self.secondary, inherited, cx)
      }
 -    #[cfg(any(target_os = "android", test))]
-+    #[cfg(any(all(target_os = "android", not(feature = "android-x11")), test))]
++    #[cfg(any(all(target_os = "android", not(feature = "android-desktop")), test))]
      fn into_android_page(self: Box<Self>) -> crate::platform::android::stack::PageEntry {
          let Erased { spec, handle, secondary } = *self;
          crate::platform::android::stack::PageEntry::from_spec(spec, handle, secondary)
@@ -579,7 +579,7 @@ index f4b0920..6886196 100644
          crate::window::start_shared(self.spec, self.shared_state, self.handle, inherited, cx)
      }
 -    #[cfg(any(target_os = "android", test))]
-+    #[cfg(any(all(target_os = "android", not(feature = "android-x11")), test))]
++    #[cfg(any(all(target_os = "android", not(feature = "android-desktop")), test))]
      fn into_android_page(self: Box<Self>) -> crate::platform::android::stack::PageEntry {
          let ErasedShared { spec, shared_state, handle } = *self;
          crate::platform::android::stack::PageEntry::from_shared_spec(spec, shared_state, handle)
@@ -696,9 +696,9 @@ index 6a4528b..c2ff977 100644
      cfg_aliases! {
          // Systems.
 -        android_platform: { target_os = "android" },
-+        // Patch (opencode-rune): an Android build that asks for X11 uses the Unix X11 backend
-+        // (Termux + termux-x11), not the NativeActivity host.
-+        android_platform: { all(target_os = "android", not(feature = "x11")) },
++        // Patch (opencode-rune): an Android build that asks for a desktop display backend uses
++        // the Unix platform (Wayland, or X11 through termux-x11), not the NativeActivity host.
++        android_platform: { all(target_os = "android", not(feature = "x11"), not(feature = "wayland")) },
          web_platform: { all(target_family = "wasm", target_os = "unknown") },
          macos_platform: { target_os = "macos" },
          ios_platform: { target_os = "ios" },
