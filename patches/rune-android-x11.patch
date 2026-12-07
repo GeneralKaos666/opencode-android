@@ -1,5 +1,5 @@
 diff --git a/crates/rune/Cargo.toml b/crates/rune/Cargo.toml
-index 2f88178..a162677 100644
+index a1e1a67..738c4a6 100644
 --- a/crates/rune/Cargo.toml
 +++ b/crates/rune/Cargo.toml
 @@ -7,6 +7,11 @@ description = "GPU-rendered Rust UI framework (wgpu, winit) with keyed element t
@@ -11,10 +11,10 @@ index 2f88178..a162677 100644
 +# `default-features = false`, so both backends must be named here; otherwise winit compiles its
 +# NativeActivity backend and `EventLoop::new` panics at startup.
 +android-desktop = ["dep:arboard", "winit/x11", "winit/wayland"]
- default = ["accessibility", "audio-decode", "dbus", "embedded-fonts", "hunspell", "metal-backend", "ogg-audio", "png", "svg", "wayland-csd-title", "web-video", "x11", "rune-gpu/default", "rune-image/default", "rune-media/default", "rune-text/default"]
+ default = ["accessibility", "audio-decode", "dbus", "embedded-fonts", "hunspell", "metal-backend", "ogg-audio", "png", "svg", "wayland-csd-frame", "wayland-csd-title", "web-video", "x11", "rune-gpu/default", "rune-image/default", "rune-media/default", "rune-text/default"]
  # Bundle Inter (Regular, Medium, SemiBold; on web also IBM Plex Mono) as the fonts text falls back
  # to when the app registers none. Disable when AppSpec::fonts supplies the app's own fonts to omit
-@@ -205,6 +210,12 @@ features = ["image-data"]
+@@ -215,6 +220,12 @@ features = ["image-data"]
  arboard = { version = "3.6", default-features = false, features = ["wayland-data-control", "image-data"], optional = true }
  wl-clipboard-rs = "0.9"
  
@@ -28,7 +28,7 @@ index 2f88178..a162677 100644
  image = { workspace = true, features = ["png"], optional = true }
  png = { workspace = true, optional = true }
 diff --git a/crates/rune/src/a11y/mod.rs b/crates/rune/src/a11y/mod.rs
-index 531a954..d5bd902 100644
+index 531a954..b01fd5c 100644
 --- a/crates/rune/src/a11y/mod.rs
 +++ b/crates/rune/src/a11y/mod.rs
 @@ -4,7 +4,7 @@
@@ -41,7 +41,7 @@ index 531a954..d5bd902 100644
  use std::sync::{Arc, Mutex};
  
 diff --git a/crates/rune/src/app/requests.rs b/crates/rune/src/app/requests.rs
-index 0817f79..b389eab 100644
+index 0817f79..61229d1 100644
 --- a/crates/rune/src/app/requests.rs
 +++ b/crates/rune/src/app/requests.rs
 @@ -478,7 +478,7 @@ impl<S: 'static> Shared<S> {
@@ -54,7 +54,7 @@ index 0817f79..b389eab 100644
      where S: 'static {
          self.drain_window_with_args(rt, None, None, after)
 diff --git a/crates/rune/src/app/run.rs b/crates/rune/src/app/run.rs
-index aae2cc5..74ce731 100644
+index 4e9d402..069aa0f 100644
 --- a/crates/rune/src/app/run.rs
 +++ b/crates/rune/src/app/run.rs
 @@ -49,7 +49,7 @@ impl<S: 'static> App<S> {
@@ -72,7 +72,7 @@ index aae2cc5..74ce731 100644
          }
 -        #[cfg(all(not(target_arch = "wasm32"), not(target_os = "android"), not(target_os = "ios")))]
 +        #[cfg(all(not(target_arch = "wasm32"), not(target_os = "ios"), any(not(target_os = "android"), feature = "android-desktop")))]
-         crate::tooling::finish_start(self.run_start(crate::tooling::RunScope::Process));
+         crate::tooling::finish_start(self.run_start(crate::tooling::RunScope::Process).map(|_| ()));
      }
  
 @@ -74,7 +74,7 @@ impl<S: 'static> App<S> {
@@ -84,23 +84,41 @@ index aae2cc5..74ce731 100644
      pub fn try_run(self) -> Result<(), String> {
          crate::platform::android::run(self)
      }
-@@ -84,12 +84,12 @@ impl<S: 'static> App<S> {
+@@ -84,7 +84,7 @@ impl<S: 'static> App<S> {
          crate::platform::ios::run(self)
      }
  
 -    #[cfg(all(not(target_arch = "wasm32"), not(target_os = "android"), not(target_os = "ios")))]
 +    #[cfg(all(not(target_arch = "wasm32"), not(target_os = "ios"), any(not(target_os = "android"), feature = "android-desktop")))]
      pub fn try_run(self) -> Result<(), String> {
-         crate::tooling::finish_try_start(self.run_start(crate::tooling::RunScope::Scoped))
+         self.try_run_report().map(|_| ())
+     }
+@@ -94,7 +94,7 @@ impl<S: 'static> App<S> {
+     /// published one (`None` for windowed runs, `--help`, `--html`, or `--list-*`). Keeps
+     /// [`crate::tooling::headless_run`] scoped to the call and restores the previous slot on
+     /// return or unwind.
+-    #[cfg(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))]
++    #[cfg(any(target_arch = "wasm32", target_os = "ios", all(target_os = "android", not(feature = "android-desktop"))))]
+     pub fn try_run_report(self) -> Result<Option<&'static crate::tooling::HeadlessRun>, String> {
+         self.try_run().map(|()| None)
+     }
+@@ -104,12 +104,12 @@ impl<S: 'static> App<S> {
+     /// published one (`None` for windowed runs, `--help`, `--html`, or `--list-*`). Keeps
+     /// [`crate::tooling::headless_run`] scoped to the call and restores the previous slot on
+     /// return or unwind.
+-    #[cfg(all(not(target_arch = "wasm32"), not(target_os = "android"), not(target_os = "ios")))]
++    #[cfg(all(not(target_arch = "wasm32"), not(target_os = "ios"), any(not(target_os = "android"), feature = "android-desktop")))]
+     pub fn try_run_report(self) -> Result<Option<&'static crate::tooling::HeadlessRun>, String> {
+         crate::tooling::finish_try_start_report(self.run_start(crate::tooling::RunScope::Scoped))
      }
  
 -    #[cfg(all(not(target_arch = "wasm32"), not(target_os = "android"), not(target_os = "ios")))]
 +    #[cfg(all(not(target_arch = "wasm32"), not(target_os = "ios"), any(not(target_os = "android"), feature = "android-desktop")))]
-     fn run_start(mut self, scope: crate::tooling::RunScope) -> Result<(), crate::tooling::StartError> {
+     fn run_start(mut self, scope: crate::tooling::RunScope) -> Result<Option<&'static crate::tooling::HeadlessRun>, crate::tooling::StartError> {
          let (args, extra) = match self.argv.take() {
              Some(argv) => Args::try_parse_from(argv)?,
 diff --git a/crates/rune/src/clipboard.rs b/crates/rune/src/clipboard.rs
-index 8dbf2ae..4287a22 100644
+index 8dbf2ae..ec48f30 100644
 --- a/crates/rune/src/clipboard.rs
 +++ b/crates/rune/src/clipboard.rs
 @@ -19,7 +19,7 @@ use zeroize::Zeroizing;
@@ -149,7 +167,7 @@ index 8dbf2ae..4287a22 100644
              stamp: None,
              copy_image_id: None,
 diff --git a/crates/rune/src/clipboard/content.rs b/crates/rune/src/clipboard/content.rs
-index d46bd89..f511c29 100644
+index d46bd89..f5c02be 100644
 --- a/crates/rune/src/clipboard/content.rs
 +++ b/crates/rune/src/clipboard/content.rs
 @@ -262,7 +262,7 @@ impl ClipboardImage {
@@ -162,7 +180,7 @@ index d46bd89..f511c29 100644
          crate::image::png_rgba8(&self.png).ok()
      }
 diff --git a/crates/rune/src/clipboard/native.rs b/crates/rune/src/clipboard/native.rs
-index 7e26080..06ad452 100644
+index 7e26080..aa8bcd0 100644
 --- a/crates/rune/src/clipboard/native.rs
 +++ b/crates/rune/src/clipboard/native.rs
 @@ -372,11 +372,11 @@ impl Backend for LinuxBoard {
@@ -265,10 +283,10 @@ index 7e26080..06ad452 100644
      // Linux has no portable generation counter; compare the current text.
      #[allow(unreachable_code)]
 diff --git a/crates/rune/src/lib.rs b/crates/rune/src/lib.rs
-index 176002d..855aa53 100644
+index c9d3fab..440a97d 100644
 --- a/crates/rune/src/lib.rs
 +++ b/crates/rune/src/lib.rs
-@@ -401,7 +401,7 @@ pub use overlay::wayland_layer::WaylandLayer;
+@@ -409,7 +409,7 @@ pub use overlay::wayland_layer::WaylandLayer;
  pub use pixels::Pixels;
  pub use platform::accent::SystemAccent;
  pub use platform::accent::system_accent;
@@ -277,7 +295,7 @@ index 176002d..855aa53 100644
  #[doc(hidden)]
  pub use platform::android as __android;
  pub use platform::app_icon::AppIcon;
-@@ -764,7 +764,7 @@ pub use winit::raw_window_handle;
+@@ -776,7 +776,7 @@ pub use winit::raw_window_handle;
  #[macro_export]
  macro_rules! android_main {
      ($entry:path) => {
@@ -287,7 +305,7 @@ index 176002d..855aa53 100644
              #[unsafe(no_mangle)]
              pub unsafe extern "system" fn JNI_OnLoad(
 diff --git a/crates/rune/src/open_url.rs b/crates/rune/src/open_url.rs
-index fc0f08e..b1f8d4b 100644
+index fc0f08e..70fe64a 100644
 --- a/crates/rune/src/open_url.rs
 +++ b/crates/rune/src/open_url.rs
 @@ -253,7 +253,8 @@ impl crate::runtime::HostState {
@@ -325,7 +343,7 @@ index fc0f08e..b1f8d4b 100644
  
  #[cfg(test)]
 diff --git a/crates/rune/src/open_url/wayland.rs b/crates/rune/src/open_url/wayland.rs
-index 688075f..fc9c709 100644
+index 688075f..eaa0c95 100644
 --- a/crates/rune/src/open_url/wayland.rs
 +++ b/crates/rune/src/open_url/wayland.rs
 @@ -194,7 +194,7 @@ pub(crate) fn build_xdg_open_command(
@@ -338,20 +356,123 @@ index 688075f..fc9c709 100644
      let mut child = build_xdg_open_command(url, activation_token)
          .spawn()
 diff --git a/crates/rune/src/platform.rs b/crates/rune/src/platform.rs
-index 7abd08f..03721bf 100644
+index d053ffb..5508df5 100644
 --- a/crates/rune/src/platform.rs
 +++ b/crates/rune/src/platform.rs
-@@ -10,7 +10,7 @@ pub(crate) mod desktop_settings;
- pub(crate) mod display_link;
+@@ -14,7 +14,7 @@ pub(crate) mod display_link_machine;
+ pub(crate) mod present_drain;
  #[cfg(any(test, target_os = "macos"))]
- pub(crate) mod display_link_machine;
+ pub(crate) mod promotion;
 -#[cfg(target_os = "android")]
 +#[cfg(all(target_os = "android", not(feature = "android-desktop")))]
  pub mod android;
  #[cfg(all(test, not(target_os = "android")))]
  pub(crate) mod android;
+diff --git a/crates/rune/src/platform/embed.rs b/crates/rune/src/platform/embed.rs
+index e016953..e150b35 100644
+--- a/crates/rune/src/platform/embed.rs
++++ b/crates/rune/src/platform/embed.rs
+@@ -5,11 +5,11 @@
+ #![allow(unsafe_code)]
+ 
+ use std::ffi::c_void;
+-#[cfg(target_os = "android")]
++#[cfg(all(target_os = "android", not(feature = "android-desktop")))]
+ use std::ptr::NonNull;
+ #[cfg(target_vendor = "apple")]
+ use std::sync::OnceLock;
+-#[cfg(target_os = "android")]
++#[cfg(all(target_os = "android", not(feature = "android-desktop")))]
+ use std::sync::Mutex;
+ use std::sync::Arc;
+ 
+@@ -24,7 +24,7 @@ use crate::time::Instant;
+ use crate::tooling::AppSpec;
+ #[cfg(target_vendor = "apple")]
+ use crate::tooling::runtime_for;
+-#[cfg(any(target_vendor = "apple", target_os = "android"))]
++#[cfg(any(target_vendor = "apple", all(target_os = "android", not(feature = "android-desktop"))))]
+ use crate::tooling::runtime_for_configured;
+ use crate::window::Missed;
+ 
+@@ -38,10 +38,10 @@ fn shared_gpu() -> Result<Arc<Gpu>, String> {
+         .clone()
+ }
+ 
+-#[cfg(target_os = "android")]
++#[cfg(all(target_os = "android", not(feature = "android-desktop")))]
+ static ANDROID_SHARED_GPU: Mutex<Option<Arc<Gpu>>> = Mutex::new(None);
+ 
+-#[cfg(target_os = "android")]
++#[cfg(all(target_os = "android", not(feature = "android-desktop")))]
+ pub(crate) unsafe fn create_android_surface(
+     instance: &wgpu::Instance,
+     native_window: *mut c_void,
+@@ -64,7 +64,7 @@ pub(crate) unsafe fn create_android_surface(
+     }
+ }
+ 
+-#[cfg(target_os = "android")]
++#[cfg(all(target_os = "android", not(feature = "android-desktop")))]
+ pub(crate) unsafe fn android_gpu_and_surface(
+     native_window: *mut c_void,
+     transparent: bool,
+@@ -230,7 +230,7 @@ impl LayerHostCore {
+         Self::from_gpu_and_surface(gpu, surface, viewport, scale)
+     }
+ 
+-    #[cfg(target_os = "android")]
++    #[cfg(all(target_os = "android", not(feature = "android-desktop")))]
+     unsafe fn from_native_window(
+         native_window: *mut c_void,
+         viewport: (f32, f32),
+@@ -264,7 +264,7 @@ impl LayerHostCore {
+         self.suspended = true;
+     }
+ 
+-    #[cfg(any(target_vendor = "apple", target_os = "android"))]
++    #[cfg(any(target_vendor = "apple", all(target_os = "android", not(feature = "android-desktop"))))]
+     fn attach_surface(
+         &mut self,
+         rt: &mut RuntimeCore,
+@@ -313,7 +313,7 @@ impl LayerHostCore {
+         self.attach_surface(rt, surface, viewport, scale, "CAMetalLayer has no supported wgpu surface configuration")
+     }
+ 
+-    #[cfg(target_os = "android")]
++    #[cfg(all(target_os = "android", not(feature = "android-desktop")))]
+     unsafe fn attach_native_window(
+         &mut self,
+         rt: &mut RuntimeCore,
+@@ -509,7 +509,7 @@ impl<S: 'static> LayerHost<S> {
+     /// `native_window` must be a valid `ANativeWindow` pointer that outlives the attached
+     /// surface (call [`Self::detach_surface`] before `ANativeWindow_release` or returning from
+     /// `SurfaceHolder.Callback.surfaceDestroyed`).
+-    #[cfg(target_os = "android")]
++    #[cfg(all(target_os = "android", not(feature = "android-desktop")))]
+     pub unsafe fn from_native_window(
+         native_window: *mut c_void,
+         spec: &AppSpec<S>,
+@@ -523,7 +523,7 @@ impl<S: 'static> LayerHost<S> {
+         unsafe { Self::from_native_window_configured(native_window, spec, state, viewport, scale, dark, wake, None) }
+     }
+ 
+-    #[cfg(target_os = "android")]
++    #[cfg(all(target_os = "android", not(feature = "android-desktop")))]
+     pub(crate) unsafe fn from_native_window_configured(
+         native_window: *mut c_void,
+         spec: &AppSpec<S>,
+@@ -563,7 +563,7 @@ impl<S: 'static> LayerHost<S> {
+     /// # Safety
+     /// `native_window` must be a valid `ANativeWindow` pointer that outlives the attached
+     /// surface until the next [`Self::detach_surface`] or drop.
+-    #[cfg(target_os = "android")]
++    #[cfg(all(target_os = "android", not(feature = "android-desktop")))]
+     pub unsafe fn attach_native_window(
+         &mut self,
+         native_window: *mut c_void,
 diff --git a/crates/rune/src/runtime/input/focus_machine.rs b/crates/rune/src/runtime/input/focus_machine.rs
-index 249364b..d54fe9f 100644
+index 249364b..def0708 100644
 --- a/crates/rune/src/runtime/input/focus_machine.rs
 +++ b/crates/rune/src/runtime/input/focus_machine.rs
 @@ -410,7 +410,7 @@ impl KeyboardState {
@@ -364,7 +485,7 @@ index 249364b..d54fe9f 100644
          std::mem::take(&mut self.last_key_consumed)
      }
 diff --git a/crates/rune/src/runtime/input/keys.rs b/crates/rune/src/runtime/input/keys.rs
-index 33e0c02..b3ee8ea 100644
+index 33e0c02..8f63a9c 100644
 --- a/crates/rune/src/runtime/input/keys.rs
 +++ b/crates/rune/src/runtime/input/keys.rs
 @@ -677,6 +677,7 @@ impl RuntimeCore {
@@ -402,7 +523,7 @@ index 33e0c02..b3ee8ea 100644
          self.kbd.take_key_consumed()
      }
 diff --git a/crates/rune/src/runtime/input/popup.rs b/crates/rune/src/runtime/input/popup.rs
-index 2259ecb..40dd8dd 100644
+index 2259ecb..caca56f 100644
 --- a/crates/rune/src/runtime/input/popup.rs
 +++ b/crates/rune/src/runtime/input/popup.rs
 @@ -77,7 +77,7 @@ impl RuntimeCore {
@@ -415,7 +536,7 @@ index 2259ecb..40dd8dd 100644
          if !self.host.text_menus || self.host.popups.is_open() {
              return None;
 diff --git a/crates/rune/src/runtime/selection/touch_ui.rs b/crates/rune/src/runtime/selection/touch_ui.rs
-index bd77f5e..5bce7ce 100644
+index bd77f5e..00233e5 100644
 --- a/crates/rune/src/runtime/selection/touch_ui.rs
 +++ b/crates/rune/src/runtime/selection/touch_ui.rs
 @@ -5,7 +5,7 @@
@@ -428,7 +549,7 @@ index bd77f5e..5bce7ce 100644
  use super::*;
  use super::selectable::phase;
 diff --git a/crates/rune/src/runtime/shared_state.rs b/crates/rune/src/runtime/shared_state.rs
-index f018b78..55eaac1 100644
+index f018b78..78e6bf9 100644
 --- a/crates/rune/src/runtime/shared_state.rs
 +++ b/crates/rune/src/runtime/shared_state.rs
 @@ -186,6 +186,7 @@ impl<S: 'static> SharedState<S> {
@@ -457,7 +578,7 @@ index f018b78..55eaac1 100644
          if let Self::Shared(rt) = self {
              rt.shared.update_peer_waker(rt.peer.id(), waker);
 diff --git a/crates/rune/src/window/event_loop.rs b/crates/rune/src/window/event_loop.rs
-index bc4daab..f71e871 100644
+index 178c618..c2b97ff 100644
 --- a/crates/rune/src/window/event_loop.rs
 +++ b/crates/rune/src/window/event_loop.rs
 @@ -38,7 +38,7 @@ impl LaunchConfig {
@@ -485,7 +606,7 @@ index bc4daab..f71e871 100644
  }
  
 diff --git a/crates/rune/src/window/handle.rs b/crates/rune/src/window/handle.rs
-index 6cb69f1..40515f7 100644
+index d8c6dbb..c1b6475 100644
 --- a/crates/rune/src/window/handle.rs
 +++ b/crates/rune/src/window/handle.rs
 @@ -65,6 +65,7 @@ pub(super) enum Route {
@@ -522,10 +643,10 @@ index 6cb69f1..40515f7 100644
          let bits = scale
              .filter(|s| s.is_finite() && *s > 0.0)
 diff --git a/crates/rune/src/window/mod.rs b/crates/rune/src/window/mod.rs
-index 0bf9fca..1f01660 100644
+index 4447f9c..5bb6590 100644
 --- a/crates/rune/src/window/mod.rs
 +++ b/crates/rune/src/window/mod.rs
-@@ -116,7 +116,7 @@ pub(crate) use keyboard_dispatch::should_redraw_after_polled_keys;
+@@ -121,7 +121,7 @@ pub(crate) use keyboard_dispatch::should_redraw_after_polled_keys;
  pub(crate) use keyboard_dispatch::step_immediate_input_core;
  pub use pointer_dispatch::PointerDispatch;
  pub use resize_sync::ResizeSync;
@@ -535,7 +656,7 @@ index 0bf9fca..1f01660 100644
  pub use event_loop::run;
  #[cfg(test)]
 diff --git a/crates/rune/src/window/spec/erased.rs b/crates/rune/src/window/spec/erased.rs
-index f4b0920..6886196 100644
+index f4b0920..6657e28 100644
 --- a/crates/rune/src/window/spec/erased.rs
 +++ b/crates/rune/src/window/spec/erased.rs
 @@ -20,7 +20,7 @@ pub fn open_window<S: 'static>(spec: WindowSpec<S>) -> crate::WindowHandle {
@@ -603,7 +724,7 @@ index cec4173..bfcd7bd 100644
              extensions.push(khr::xlib_surface::NAME);
              // VK_KHR_xcb_surface
 diff --git a/vendor/winit/Cargo.toml b/vendor/winit/Cargo.toml
-index b3eb69b0..d5f5893c 100644
+index b3eb69b..d5f5893 100644
 --- a/vendor/winit/Cargo.toml
 +++ b/vendor/winit/Cargo.toml
 @@ -68,8 +68,8 @@ rustdoc-args = [
@@ -726,7 +847,7 @@ index b3eb69b0..d5f5893c 100644
  [target.'cfg(target_os = "android")'.dependencies.ndk]
  version = "0.9.0"
 diff --git a/vendor/winit/build.rs b/vendor/winit/build.rs
-index 6a4528b..c2ff977 100644
+index 6a4528b..dc3dfa3 100644
 --- a/vendor/winit/build.rs
 +++ b/vendor/winit/build.rs
 @@ -7,7 +7,9 @@ fn main() {
@@ -773,106 +894,3 @@ index 88d8e56..6d70573 100644
  #[cfg(any(target_os = "dragonfly", target_os = "freebsd", target_os = "openbsd"))]
  fn is_main_thread() -> bool {
      use libc::pthread_main_np;
-diff --git a/crates/rune/src/platform/embed.rs b/crates/rune/src/platform/embed.rs
-index e0169530..e150b35c 100644
---- a/crates/rune/src/platform/embed.rs
-+++ b/crates/rune/src/platform/embed.rs
-@@ -5,11 +5,11 @@
- #![allow(unsafe_code)]
- 
- use std::ffi::c_void;
--#[cfg(target_os = "android")]
-+#[cfg(all(target_os = "android", not(feature = "android-desktop")))]
- use std::ptr::NonNull;
- #[cfg(target_vendor = "apple")]
- use std::sync::OnceLock;
--#[cfg(target_os = "android")]
-+#[cfg(all(target_os = "android", not(feature = "android-desktop")))]
- use std::sync::Mutex;
- use std::sync::Arc;
- 
-@@ -24,7 +24,7 @@ use crate::time::Instant;
- use crate::tooling::AppSpec;
- #[cfg(target_vendor = "apple")]
- use crate::tooling::runtime_for;
--#[cfg(any(target_vendor = "apple", target_os = "android"))]
-+#[cfg(any(target_vendor = "apple", all(target_os = "android", not(feature = "android-desktop"))))]
- use crate::tooling::runtime_for_configured;
- use crate::window::Missed;
- 
-@@ -38,10 +38,10 @@ fn shared_gpu() -> Result<Arc<Gpu>, String> {
-         .clone()
- }
- 
--#[cfg(target_os = "android")]
-+#[cfg(all(target_os = "android", not(feature = "android-desktop")))]
- static ANDROID_SHARED_GPU: Mutex<Option<Arc<Gpu>>> = Mutex::new(None);
- 
--#[cfg(target_os = "android")]
-+#[cfg(all(target_os = "android", not(feature = "android-desktop")))]
- pub(crate) unsafe fn create_android_surface(
-     instance: &wgpu::Instance,
-     native_window: *mut c_void,
-@@ -64,7 +64,7 @@ pub(crate) unsafe fn create_android_surface(
-     }
- }
- 
--#[cfg(target_os = "android")]
-+#[cfg(all(target_os = "android", not(feature = "android-desktop")))]
- pub(crate) unsafe fn android_gpu_and_surface(
-     native_window: *mut c_void,
-     transparent: bool,
-@@ -230,7 +230,7 @@ impl LayerHostCore {
-         Self::from_gpu_and_surface(gpu, surface, viewport, scale)
-     }
- 
--    #[cfg(target_os = "android")]
-+    #[cfg(all(target_os = "android", not(feature = "android-desktop")))]
-     unsafe fn from_native_window(
-         native_window: *mut c_void,
-         viewport: (f32, f32),
-@@ -264,7 +264,7 @@ impl LayerHostCore {
-         self.suspended = true;
-     }
- 
--    #[cfg(any(target_vendor = "apple", target_os = "android"))]
-+    #[cfg(any(target_vendor = "apple", all(target_os = "android", not(feature = "android-desktop"))))]
-     fn attach_surface(
-         &mut self,
-         rt: &mut RuntimeCore,
-@@ -313,7 +313,7 @@ impl LayerHostCore {
-         self.attach_surface(rt, surface, viewport, scale, "CAMetalLayer has no supported wgpu surface configuration")
-     }
- 
--    #[cfg(target_os = "android")]
-+    #[cfg(all(target_os = "android", not(feature = "android-desktop")))]
-     unsafe fn attach_native_window(
-         &mut self,
-         rt: &mut RuntimeCore,
-@@ -509,7 +509,7 @@ impl<S: 'static> LayerHost<S> {
-     /// `native_window` must be a valid `ANativeWindow` pointer that outlives the attached
-     /// surface (call [`Self::detach_surface`] before `ANativeWindow_release` or returning from
-     /// `SurfaceHolder.Callback.surfaceDestroyed`).
--    #[cfg(target_os = "android")]
-+    #[cfg(all(target_os = "android", not(feature = "android-desktop")))]
-     pub unsafe fn from_native_window(
-         native_window: *mut c_void,
-         spec: &AppSpec<S>,
-@@ -523,7 +523,7 @@ impl<S: 'static> LayerHost<S> {
-         unsafe { Self::from_native_window_configured(native_window, spec, state, viewport, scale, dark, wake, None) }
-     }
- 
--    #[cfg(target_os = "android")]
-+    #[cfg(all(target_os = "android", not(feature = "android-desktop")))]
-     pub(crate) unsafe fn from_native_window_configured(
-         native_window: *mut c_void,
-         spec: &AppSpec<S>,
-@@ -563,7 +563,7 @@ impl<S: 'static> LayerHost<S> {
-     /// # Safety
-     /// `native_window` must be a valid `ANativeWindow` pointer that outlives the attached
-     /// surface until the next [`Self::detach_surface`] or drop.
--    #[cfg(target_os = "android")]
-+    #[cfg(all(target_os = "android", not(feature = "android-desktop")))]
-     pub unsafe fn attach_native_window(
-         &mut self,
-         native_window: *mut c_void,
