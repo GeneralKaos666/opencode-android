@@ -13,6 +13,13 @@ PATCH="$REPO_ROOT/patches/rune-android-x11.patch"
 
 @test "winit keeps its Unix platform with either backend on Android" {
     grep -F 'android_platform: { all(target_os = "android", not(feature = "x11"), not(feature = "wayland")) }' "$PATCH"
+    # The Wayland platform must keep Android in free_unix.
+    ! grep -F 'not(target_os = "android"), not(redox)' "$PATCH"
+}
+
+@test "winit's Wayland dependencies no longer exclude Android" {
+    grep -F "+[target.'cfg(all(unix, not(any(target_os = \"redox\", target_family = \"wasm\", target_os = \"ios\", target_os = \"macos\"))))'.dependencies.wayland-client]" "$PATCH"
+    grep -F "+[target.'cfg(all(unix, not(any(target_os = \"redox\", target_family = \"wasm\", target_os = \"ios\", target_os = \"macos\"))))'.dependencies.sctk]" "$PATCH"
 }
 
 @test "wgpu-hal requests the X11 WSI extensions and keeps Wayland" {

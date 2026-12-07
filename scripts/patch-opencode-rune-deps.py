@@ -94,6 +94,14 @@ def main() -> int:
                     ARBOARD_LINE,
                 ]
                 break
+    if not any(line.split("=", 1)[0].strip() == "wayland-cursor" for line in out):
+        for i, line in enumerate(out):
+            if line.strip() == "[patch.crates-io]":
+                out[i + 1 : i + 1] = [
+                    "# wayland-cursor uses rustix::shm, which Android's libc does not provide.",
+                    'wayland-cursor = { path = "../rune/vendor/wayland-cursor" }',
+                ]
+                break
 
     remaining = [line for line in out if RUNE_GIT.search(line)]
     if remaining:

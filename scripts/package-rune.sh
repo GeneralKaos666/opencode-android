@@ -19,7 +19,7 @@ fi
 # shellcheck source=../rune.env
 source "$REPO_ROOT/rune.env"
 VER="${RUNE_APP_VERSION:?set RUNE_APP_VERSION or run make rune first}"
-SUFFIX="${RUNE_VERSION_SUFFIX:-1}"
+SUFFIX="${RUNE_VERSION_SUFFIX:-2}"
 case "$SUFFIX" in ''|*[!0-9]*|0) echo "RUNE_VERSION_SUFFIX must be a positive integer" >&2; exit 1 ;; esac
 
 BIN="$OUT/rune/opencode-desktop"

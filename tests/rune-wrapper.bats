@@ -57,7 +57,17 @@ EOF
     assert_contains "$output" "DISPLAY=:0"
 }
 
+@test "discovers an X server on a display other than :0" {
+    touch "$SANDBOX/tmp/.X11-unix/X1"
+    run env -u WAYLAND_DISPLAY -u DISPLAY -u VK_ICD_FILENAMES -u XAUTHORITY \
+        PREFIX="$SANDBOX" sh "$WRAPPER"
+    assert_success
+    assert_contains "$output" "DISPLAY=:1"
+}
+
 @test "neither display reachable fails with a clear message" {
+    set -- /tmp/.X11-unix/X*
+    [ ! -e "$1" ] || skip "host has a real /tmp X server; the wrapper finds it"
     run env -u WAYLAND_DISPLAY -u DISPLAY -u XAUTHORITY \
         PREFIX="$SANDBOX" sh "$WRAPPER"
     assert_failure
