@@ -23,7 +23,7 @@ WORK ?= $(CURDIR)/work
 OUT ?= $(CURDIR)/out
 SUFFIX ?= 1
 APT_REPO_DIR ?= $(CURDIR)/apt-repo
-RUNE_VERSION_SUFFIX ?= 1
+RUNE_VERSION_SUFFIX ?= 2
 SIGN ?= 1
 KEEP ?= 4
 

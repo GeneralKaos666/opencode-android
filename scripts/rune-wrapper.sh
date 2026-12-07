@@ -26,11 +26,10 @@ if [ -n "${WAYLAND_DISPLAY:-}" ] && [ -e "$wayland_socket" ]; then
 else
     [ -n "${WAYLAND_DISPLAY:-}" ] && unset WAYLAND_DISPLAY
     if [ -z "${DISPLAY:-}" ]; then
-        for x in "$PREFIX/tmp/.X11-unix/X0" "/tmp/.X11-unix/X0"; do
-            if [ -S "$x" ] || [ -e "$x" ]; then
-                DISPLAY=:0
-                break
-            fi
+        for x in "$PREFIX/tmp/.X11-unix/X"* "/tmp/.X11-unix/X"*; do
+            [ -e "$x" ] || continue
+            DISPLAY=":${x##*X}"
+            break
         done
     fi
     if [ -z "${DISPLAY:-}" ]; then

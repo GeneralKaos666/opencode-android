@@ -71,8 +71,15 @@ automatically), and optionally `OPENCODE_RUNE_REV`, `RUNE_REV` or
 
 The app's `Cargo.toml` is not patched. Every Rune crate is pinned to the tag's framework rev, which
 moves with each dev tag, so `scripts/patch-opencode-rune-deps.py` rewrites those entries to the
-sibling `../rune` paths, enables `android-x11` on `rune`, and adds the `arboard` path dependency. An
+sibling `../rune` paths, enables `android-desktop` on `rune`, and adds the `arboard` path dependency. An
 unmapped Rune crate fails the fetch instead of silently leaving a git dependency.
+
+`patches/wayland-cursor-android.patch` applies to the pinned `wayland-cursor`
+crate (`WAYLAND_CURSOR_VERSION`, SHA-256 in `rune.env`): its shared-memory pool
+falls back to `rustix::shm`, which rustix compiles out on Android, so the patch
+keeps the `memfd_create` path and drops the `shm_open` fallback. `fetch-rune.sh`
+downloads the crate, verifies the checksum, applies the patch and stages it as
+`vendor/wayland-cursor` inside the Rune checkout.
 
 `patches/arboard-android-x11.patch` applies to the pinned `arboard` crate (`ARBOARD_VERSION`,
 SHA-256 in `rune.env`): its X11 platform is enabled for Android and Wayland compiled out.
@@ -136,5 +143,6 @@ loudly when the changed lines themselves no longer exist.
 - The terminal pane needs the local OpenCode server for persistent PTYs; the GUI itself runs
   against the registered service.
 - Native menus are unsupported on Linux/Android; the app logs a warning and continues.
-- Wayland parity follow-ups: KWin global shortcuts (GlobalShortcuts portal), rich clipboard,
-  and any double-decoration or scaling differences.
+- Wayland parity follow-ups: clipboard (arboard's Wayland path is compiled out on Android, so
+  copy/paste only works on X11), KWin global shortcuts (GlobalShortcuts portal), and any
+  double-decoration or scaling differences.

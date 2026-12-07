@@ -123,3 +123,19 @@ rm -rf "$WORK/opencode-rune/vendor/arboard"
 mkdir -p "$WORK/opencode-rune/vendor"
 cp -R "$WORK/arboard-src/arboard-${ARBOARD_VERSION}" "$WORK/opencode-rune/vendor/arboard"
 echo "staged: vendor/arboard (patched ${ARBOARD_VERSION})"
+
+# wayland-cursor pulls `rustix::shm`, which rustix compiles out on Android; the patch keeps the
+# memfd path and drops the shm_open fallback. Rune's Cargo.toml maps it to this path.
+WLC_CRATE="$WORK/wayland-cursor-${WAYLAND_CURSOR_VERSION}.crate"
+if [ ! -f "$WLC_CRATE" ]; then
+    curl -fsSL -o "$WLC_CRATE" "https://static.crates.io/crates/wayland-cursor/wayland-cursor-${WAYLAND_CURSOR_VERSION}.crate"
+fi
+echo "${WAYLAND_CURSOR_SHA256}  ${WLC_CRATE}" | sha256sum -c - >/dev/null
+rm -rf "$WORK/wayland-cursor-src"
+mkdir -p "$WORK/wayland-cursor-src"
+tar -xzf "$WLC_CRATE" -C "$WORK/wayland-cursor-src"
+apply_patch "$WORK/wayland-cursor-src/wayland-cursor-${WAYLAND_CURSOR_VERSION}" "$REPO_ROOT/patches/wayland-cursor-android.patch"
+rm -rf "$WORK/rune/vendor/wayland-cursor"
+mkdir -p "$WORK/rune/vendor"
+cp -R "$WORK/wayland-cursor-src/wayland-cursor-${WAYLAND_CURSOR_VERSION}" "$WORK/rune/vendor/wayland-cursor"
+echo "staged: rune/vendor/wayland-cursor (patched ${WAYLAND_CURSOR_VERSION})"

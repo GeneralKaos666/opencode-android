@@ -84,7 +84,7 @@ test -x "$BIN" || { echo "missing built binary: $BIN" >&2; exit 1; }
 
 # A binary with winit's NativeActivity backend panics at startup outside an Android app:
 # "An `AndroidApp` as passed to android_main() is required to create an `EventLoop` on Android".
-# That happens when `winit/x11` is off; the Rune `android-x11` feature must enable it.
+# That happens when `winit/x11` is off; the Rune `android-desktop` feature must enable it.
 if grep -a -q 'as passed to android_main()' "$BIN"; then
     echo "built binary has winit's NativeActivity backend, not a desktop backend (check rune's android-desktop feature)" >&2
     exit 1
@@ -97,6 +97,10 @@ if ! grep -a -q 'libX11\.so' "$BIN"; then
 fi
 if ! grep -a -q 'libwayland-client\.so' "$BIN"; then
     echo "built binary lacks winit's Wayland backend (check rune's android-desktop feature)" >&2
+    exit 1
+fi
+if ! grep -a -q 'libwayland-cursor\.so' "$BIN"; then
+    echo "built binary lacks wayland-cursor, so winit's Wayland backend is incomplete" >&2
     exit 1
 fi
 
