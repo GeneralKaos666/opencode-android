@@ -139,3 +139,19 @@ rm -rf "$WORK/rune/vendor/wayland-cursor"
 mkdir -p "$WORK/rune/vendor"
 cp -R "$WORK/wayland-cursor-src/wayland-cursor-${WAYLAND_CURSOR_VERSION}" "$WORK/rune/vendor/wayland-cursor"
 echo "staged: rune/vendor/wayland-cursor (patched ${WAYLAND_CURSOR_VERSION})"
+
+# sctk's shm pool falls back to shm_open through rustix, which Android's libc lacks; the patch
+# enables the memfd path and drops the fallback. Rune's Cargo.toml maps it to this path.
+SCTK_CRATE="$WORK/smithay-client-toolkit-${SCTK_VERSION}.crate"
+if [ ! -f "$SCTK_CRATE" ]; then
+    curl -fsSL -o "$SCTK_CRATE" "https://static.crates.io/crates/smithay-client-toolkit/smithay-client-toolkit-${SCTK_VERSION}.crate"
+fi
+echo "${SCTK_SHA256}  ${SCTK_CRATE}" | sha256sum -c - >/dev/null
+rm -rf "$WORK/sctk-src"
+mkdir -p "$WORK/sctk-src"
+tar -xzf "$SCTK_CRATE" -C "$WORK/sctk-src"
+apply_patch "$WORK/sctk-src/smithay-client-toolkit-${SCTK_VERSION}" "$REPO_ROOT/patches/sctk-android.patch"
+rm -rf "$WORK/rune/vendor/sctk"
+mkdir -p "$WORK/rune/vendor"
+cp -R "$WORK/sctk-src/smithay-client-toolkit-${SCTK_VERSION}" "$WORK/rune/vendor/sctk"
+echo "staged: rune/vendor/sctk (patched ${SCTK_VERSION})"

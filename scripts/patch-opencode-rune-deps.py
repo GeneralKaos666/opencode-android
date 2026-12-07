@@ -102,6 +102,14 @@ def main() -> int:
                     'wayland-cursor = { path = "../rune/vendor/wayland-cursor" }',
                 ]
                 break
+    if not any(line.split("=", 1)[0].strip() == "smithay-client-toolkit" for line in out):
+        for i, line in enumerate(out):
+            if line.strip() == "[patch.crates-io]":
+                out[i + 1 : i + 1] = [
+                    "# smithay-client-toolkit uses rustix::shm for its shm pool, absent on Android.",
+                    'smithay-client-toolkit = { path = "../rune/vendor/sctk" }',
+                ]
+                break
 
     remaining = [line for line in out if RUNE_GIT.search(line)]
     if remaining:

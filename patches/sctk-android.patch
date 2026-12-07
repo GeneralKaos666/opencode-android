@@ -1,0 +1,49 @@
+--- a/src/shm/raw.rs
++++ b/src/shm/raw.rs
+@@ -3,10 +3,9 @@
+ //! This is intended as a safe building block for higher level shared memory pool abstractions and is not
+ //! encouraged for most library users.
+ 
+-use rustix::{
+-    io::Errno,
+-    shm::{Mode, ShmOFlags},
+-};
++use rustix::io::Errno;
++#[cfg(not(target_os = "android"))]
++use rustix::shm::{Mode, ShmOFlags};
+ use std::{
+     fs::File,
+     io,
+@@ -169,7 +168,7 @@
+ 
+ impl RawPool {
+     fn create_shm_fd() -> io::Result<OwnedFd> {
+-        #[cfg(target_os = "linux")]
++        #[cfg(any(target_os = "linux", target_os = "android"))]
+         {
+             match RawPool::create_memfd() {
+                 Ok(fd) => return Ok(fd),
+@@ -181,6 +180,11 @@
+             };
+         }
+ 
++        #[cfg(target_os = "android")]
++        return Err(io::Error::from(Errno::NOSYS));
++
++        #[cfg(not(target_os = "android"))]
++        {
+         let time = SystemTime::now();
+         let mut mem_file_handle = format!(
+             "/smithay-client-toolkit-{}",
+@@ -218,9 +222,10 @@
+                 Err(err) => return Err(err.into()),
+             }
+         }
++        }
+     }
+ 
+-    #[cfg(target_os = "linux")]
++    #[cfg(any(target_os = "linux", target_os = "android"))]
+     fn create_memfd() -> rustix::io::Result<OwnedFd> {
+         use std::ffi::CStr;
+ 
