@@ -224,10 +224,13 @@ opencode-rune
 service is running, the GUI starts `opencode serve --service` itself;
 starting it first is optional.
 
-The wrapper picks the display at launch: Wayland when the compositor
-socket is reachable, otherwise X11 on display `:0`. Under Wayland the
-Vulkan loader uses the device driver (Adreno); on X11 the wrapper pins
-lavapipe. It connects to Termux's registered OpenCode service
+The wrapper picks the display at launch: Wayland when a compositor socket
+is reachable, otherwise X11 on display `:0`. Sockets are searched in
+`$XDG_RUNTIME_DIR`, `$PREFIX/tmp` and `/tmp`, since Termux KWin publishes
+them under `$PREFIX/tmp`. Both sessions pin lavapipe: Termux KWin exposes
+no `zwp_linux_dmabuf_v1`, so the Adreno driver cannot present through
+Wayland, and SwiftShader's ICD crashes during adapter enumeration. Override
+with `VK_ICD_FILENAMES`. It connects to Termux's registered OpenCode service
 (`$XDG_STATE_HOME/opencode/service-android-termux.json`). The deb ships a
 desktop entry and the upstream icon set, so the app also appears in the
 launcher.

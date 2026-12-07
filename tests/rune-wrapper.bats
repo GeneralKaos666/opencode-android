@@ -14,28 +14,77 @@ setup() {
 printf 'DISPLAY=%s\n' "${DISPLAY-}"
 printf 'VK_ICD_FILENAMES=%s\n' "${VK_ICD_FILENAMES-}"
 printf 'XAUTHORITY=%s\n' "${XAUTHORITY-}"
+printf 'WAYLAND_DISPLAY=%s\n' "${WAYLAND_DISPLAY-}"
+printf 'XDG_RUNTIME_DIR=%s\n' "${XDG_RUNTIME_DIR-}"
 printf 'LD_PRELOAD=%s\n' "${LD_PRELOAD-}"
 EOF
     chmod 755 "$SANDBOX/libexec/opencode-rune/opencode-desktop"
+    # Real Unix sockets: the wrapper only accepts -S, so a touch'd file must not count.
+    mk_socket() {
+        python3 -c 'import socket,sys; s=socket.socket(socket.AF_UNIX); s.bind(sys.argv[1])' "$1"
+    }
     WRAPPER="$REPO_ROOT/scripts/rune-wrapper.sh"
 }
 
-@test "Wayland session leaves DISPLAY and lavapipe alone" {
-    touch "$SANDBOX/tmp/wayland-1"
-    run env -u DISPLAY -u VK_ICD_FILENAMES -u XAUTHORITY \
+@test "Wayland session pins lavapipe and leaves DISPLAY alone" {
+    mk_socket "$SANDBOX/tmp/wayland-1"
+    run env -u DISPLAY -u VK_ICD_FILENAMES -u VK_DRIVER_FILES -u XAUTHORITY \
         PREFIX="$SANDBOX" WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR="$SANDBOX/tmp" \
-        sh "$WRAPPER"
+        RUNE_WAYLAND_DIRS="$SANDBOX/tmp" sh "$WRAPPER"
     assert_success
     assert_contains "$output" "DISPLAY="
     assert_not_contains "$output" "DISPLAY=:0"
+    assert_contains "$output" "VK_ICD_FILENAMES=$SANDBOX/share/vulkan/icd.d/lvp_icd.aarch64.json"
+}
+
+@test "an explicit VK_ICD_FILENAMES is kept on Wayland" {
+    mk_socket "$SANDBOX/tmp/wayland-1"
+    run env -u DISPLAY -u VK_ICD_FILENAMES -u XAUTHORITY \
+        PREFIX="$SANDBOX" WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR="$SANDBOX/tmp" \
+        RUNE_WAYLAND_DIRS="$SANDBOX/tmp" VK_ICD_FILENAMES=/tmp/freedreno.json sh "$WRAPPER"
+    assert_success
     assert_contains "$output" "VK_ICD_FILENAMES="
     assert_not_contains "$output" "VK_ICD_FILENAMES=$SANDBOX/share/vulkan"
 }
 
+@test "finds the compositor socket outside XDG_RUNTIME_DIR" {
+    # Termux KWin publishes in $PREFIX/tmp while the shell points XDG_RUNTIME_DIR at $HOME/.tmp.
+    mkdir -p "$SANDBOX/home/.tmp"
+    mk_socket "$SANDBOX/tmp/wayland-1"
+    run env -u DISPLAY -u VK_ICD_FILENAMES -u XAUTHORITY \
+        PREFIX="$SANDBOX" WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR="$SANDBOX/home/.tmp" \
+        RUNE_WAYLAND_DIRS="$SANDBOX/home/.tmp $SANDBOX/tmp" sh "$WRAPPER"
+    assert_success
+    assert_contains "$output" "WAYLAND_DISPLAY=wayland-1"
+    assert_contains "$output" "XDG_RUNTIME_DIR=$SANDBOX/tmp"
+    assert_not_contains "$output" "DISPLAY=:0"
+}
+
+@test "derives the session from an absolute WAYLAND_DISPLAY" {
+    mkdir -p "$SANDBOX/run"
+    mk_socket "$SANDBOX/run/wayland-7"
+    run env -u DISPLAY -u VK_ICD_FILENAMES -u XAUTHORITY \
+        PREFIX="$SANDBOX" WAYLAND_DISPLAY="$SANDBOX/run/wayland-7" XDG_RUNTIME_DIR="$SANDBOX/tmp" \
+        RUNE_WAYLAND_DIRS="$SANDBOX/tmp" sh "$WRAPPER"
+    assert_success
+    assert_contains "$output" "WAYLAND_DISPLAY=$SANDBOX/run/wayland-7"
+    assert_contains "$output" "XDG_RUNTIME_DIR=$SANDBOX/run"
+}
+
+@test "uses the newest compositor socket when WAYLAND_DISPLAY is unset" {
+    mk_socket "$SANDBOX/tmp/wayland-1"
+    touch -d '2020-01-01 00:00:00' "$SANDBOX/tmp/wayland-1"
+    mk_socket "$SANDBOX/tmp/wayland-2"
+    run env -u WAYLAND_DISPLAY -u DISPLAY -u VK_ICD_FILENAMES -u XAUTHORITY \
+        PREFIX="$SANDBOX" RUNE_WAYLAND_DIRS="$SANDBOX/tmp" sh "$WRAPPER"
+    assert_success
+    assert_contains "$output" "WAYLAND_DISPLAY=wayland-2"
+}
+
 @test "X11 session defaults to :0 and pins lavapipe" {
     touch "$SANDBOX/tmp/.X11-unix/X0"
-    run env -u WAYLAND_DISPLAY -u DISPLAY -u VK_ICD_FILENAMES -u XAUTHORITY \
-        PREFIX="$SANDBOX" sh "$WRAPPER"
+    run env -u WAYLAND_DISPLAY -u DISPLAY -u VK_ICD_FILENAMES -u VK_DRIVER_FILES -u XAUTHORITY \
+        PREFIX="$SANDBOX" RUNE_WAYLAND_DIRS="$SANDBOX/tmp" sh "$WRAPPER"
     assert_success
     assert_contains "$output" "DISPLAY=:0"
     assert_contains "$output" "VK_ICD_FILENAMES=$SANDBOX/share/vulkan/icd.d/lvp_icd.aarch64.json"
@@ -43,7 +92,7 @@ EOF
 
 @test "explicit DISPLAY is respected" {
     run env -u WAYLAND_DISPLAY -u VK_ICD_FILENAMES -u XAUTHORITY \
-        DISPLAY=:3 PREFIX="$SANDBOX" sh "$WRAPPER"
+        DISPLAY=:3 PREFIX="$SANDBOX" RUNE_WAYLAND_DIRS="$SANDBOX/tmp" sh "$WRAPPER"
     assert_success
     assert_contains "$output" "DISPLAY=:3"
 }
@@ -52,7 +101,7 @@ EOF
     touch "$SANDBOX/tmp/.X11-unix/X0"
     run env -u DISPLAY -u VK_ICD_FILENAMES -u XAUTHORITY \
         PREFIX="$SANDBOX" WAYLAND_DISPLAY=wayland-9 XDG_RUNTIME_DIR="$SANDBOX/tmp" \
-        sh "$WRAPPER"
+        RUNE_WAYLAND_DIRS="$SANDBOX/tmp" sh "$WRAPPER"
     assert_success
     assert_contains "$output" "DISPLAY=:0"
 }
@@ -60,7 +109,7 @@ EOF
 @test "discovers an X server on a display other than :0" {
     touch "$SANDBOX/tmp/.X11-unix/X1"
     run env -u WAYLAND_DISPLAY -u DISPLAY -u VK_ICD_FILENAMES -u XAUTHORITY \
-        PREFIX="$SANDBOX" sh "$WRAPPER"
+        PREFIX="$SANDBOX" RUNE_WAYLAND_DIRS="$SANDBOX/tmp" sh "$WRAPPER"
     assert_success
     assert_contains "$output" "DISPLAY=:1"
 }
@@ -69,7 +118,7 @@ EOF
     set -- /tmp/.X11-unix/X*
     [ ! -e "$1" ] || skip "host has a real /tmp X server; the wrapper finds it"
     run env -u WAYLAND_DISPLAY -u DISPLAY -u XAUTHORITY \
-        PREFIX="$SANDBOX" sh "$WRAPPER"
+        PREFIX="$SANDBOX" RUNE_WAYLAND_DIRS="$SANDBOX/tmp" sh "$WRAPPER"
     assert_failure
     assert_contains "$output" "no display found"
     assert_contains "$output" "WAYLAND_DISPLAY"
@@ -78,14 +127,16 @@ EOF
 
 @test "keeps a pre-set XAUTHORITY" {
     touch "$SANDBOX/tmp/.X11-unix/X0"
-    run env -u WAYLAND_DISPLAY -u DISPLAY XAUTHORITY=/tmp/cookie PREFIX="$SANDBOX" sh "$WRAPPER"
+    run env -u WAYLAND_DISPLAY -u DISPLAY XAUTHORITY=/tmp/cookie PREFIX="$SANDBOX" \
+        RUNE_WAYLAND_DIRS="$SANDBOX/tmp" sh "$WRAPPER"
     assert_success
     assert_contains "$output" "XAUTHORITY=/tmp/cookie"
 }
 
 @test "sets LD_PRELOAD only when the TLS shim exists" {
     touch "$SANDBOX/tmp/.X11-unix/X0"
-    run env -u WAYLAND_DISPLAY -u XAUTHORITY PREFIX="$SANDBOX" sh "$WRAPPER"
+    run env -u WAYLAND_DISPLAY -u XAUTHORITY -u VK_DRIVER_FILES PREFIX="$SANDBOX" \
+        RUNE_WAYLAND_DIRS="$SANDBOX/tmp" sh "$WRAPPER"
     assert_success
     assert_contains "$output" "LD_PRELOAD="
     assert_not_contains "$output" "LD_PRELOAD=$SANDBOX/libexec"
@@ -99,7 +150,8 @@ EOF
     done
     [ -n "$lib" ] || skip "no shared library available for the preload test"
     cp "$lib" "$SANDBOX/libexec/opencode-rune/libtlskeys.so"
-    run env -u WAYLAND_DISPLAY -u XAUTHORITY PREFIX="$SANDBOX" sh "$WRAPPER"
+    run env -u WAYLAND_DISPLAY -u XAUTHORITY -u VK_DRIVER_FILES PREFIX="$SANDBOX" \
+        RUNE_WAYLAND_DIRS="$SANDBOX/tmp" sh "$WRAPPER"
     assert_success
     assert_contains "$output" "LD_PRELOAD=$SANDBOX/libexec/opencode-rune/libtlskeys.so"
 }

@@ -18,14 +18,26 @@ termux-x11 :0 &              # or open the Termux:X11 app; display :0
 opencode-rune
 ```
 
-The wrapper selects the display at launch. When `WAYLAND_DISPLAY` names a
-reachable socket it leaves the Wayland session alone (no `DISPLAY` override, no
-ICD pin), so the Vulkan loader picks the device driver (Adreno) with lavapipe as
-the fallback. Otherwise it uses X11: `DISPLAY` defaults to `:0`, lavapipe is
-pinned through `VK_ICD_FILENAMES`, and `XAUTHORITY` is taken from a running
-Xwayland's `-auth` argument when unset. It always sets
-`LD_LIBRARY_PATH`, `OPENCODE_DESKTOP_SERVER_CHANNEL=android-termux` and, when
-present, the `libtlskeys.so` preload.
+The wrapper selects the display at launch. Compositor sockets are looked up in
+`$XDG_RUNTIME_DIR`, `$PREFIX/tmp` and `/tmp`, because Termux KWin publishes
+`wayland-*` in `$PREFIX/tmp` while a shell often carries `XDG_RUNTIME_DIR=$HOME/.tmp`.
+An absolute `WAYLAND_DISPLAY` is used as-is. Without one, the compositor whose
+Xwayland serves `$DISPLAY` wins, then the newest reachable socket; `WAYLAND_DISPLAY`
+and `XDG_RUNTIME_DIR` are exported to match.
+
+Wayland pins lavapipe through `VK_ICD_FILENAMES`. The Adreno driver cannot present
+through this compositor: Termux KWin advertises no `zwp_linux_dmabuf_v1`, which the
+freedreno WSI needs. SwiftShader's ICD (shipped with chromium) is skipped as well,
+because it segfaults during adapter enumeration here. Set `VK_ICD_FILENAMES`
+yourself to pick another driver; the wrapper does not override it, and it unsets a
+`VK_DRIVER_FILES` that packages such as `mfac-mesa` export, since that variable
+outranks `VK_ICD_FILENAMES` in the loader.
+
+Without a Wayland socket the wrapper uses X11: `DISPLAY` defaults to `:0`, lavapipe
+is pinned the same way, and `XAUTHORITY` is taken from a running Xwayland's `-auth`
+argument when unset. It always sets `LD_LIBRARY_PATH`,
+`OPENCODE_DESKTOP_SERVER_CHANNEL=android-termux` and, when present, the
+`libtlskeys.so` preload.
 
 ## Sources and patches
 
@@ -145,6 +157,9 @@ loudly when the changed lines themselves no longer exist.
 - The terminal pane needs the local OpenCode server for persistent PTYs; the GUI itself runs
   against the registered service.
 - Native menus are unsupported on Linux/Android; the app logs a warning and continues.
+- Wayland renders through lavapipe (software). Adreno presentation needs
+  `zwp_linux_dmabuf_v1`, which Termux KWin does not advertise, so the freedreno
+  driver reports no compatible adapter for the surface.
 - Wayland parity follow-ups: clipboard (arboard's Wayland path is compiled out on Android, so
   copy/paste only works on X11), KWin global shortcuts (GlobalShortcuts portal), and any
   double-decoration or scaling differences.

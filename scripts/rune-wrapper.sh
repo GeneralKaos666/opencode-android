@@ -19,12 +19,91 @@ BIN="$PREFIX/libexec/opencode-rune/opencode-desktop"
 # leave a stale registration after a reboot unreachable.
 export OPENCODE_DESKTOP_SERVER_CHANNEL="${OPENCODE_DESKTOP_SERVER_CHANNEL:-android-termux}"
 
-# Display selection: Wayland when the session socket is reachable, otherwise X11.
-wayland_socket="${XDG_RUNTIME_DIR:-$PREFIX/tmp}/${WAYLAND_DISPLAY:-}"
-if [ -n "${WAYLAND_DISPLAY:-}" ] && [ -e "$wayland_socket" ]; then
-    : # Wayland: no DISPLAY override, no lavapipe pin
+# Termux compositors publish their sockets in $PREFIX/tmp, while shells commonly carry an
+# XDG_RUNTIME_DIR from somewhere else ($HOME/.tmp), so both are searched instead of trusting the
+# variable alone.
+WAYLAND_DIRS="${RUNE_WAYLAND_DIRS:-${XDG_RUNTIME_DIR:-} $PREFIX/tmp /tmp}"
+
+# True when a running kwin_wayland owns $1 and serves $2 (a DISPLAY such as :0) through Xwayland.
+wayland_serves_display() {
+    _name="${1##*/}"
+    _display="$2"
+    command -v pgrep >/dev/null 2>&1 || return 1
+    for _pid in $(pgrep -f -- "--socket ${_name}( |\$)" 2>/dev/null || true); do
+        _xd="$(tr '\0' '\n' < "/proc/$_pid/cmdline" 2>/dev/null |
+            awk '$0 == "--xwayland-display" { getline; print; exit }')"
+        [ -n "$_xd" ] && [ "$_xd" = "$_display" ] && return 0
+    done
+    return 1
+}
+
+# Exports WAYLAND_DISPLAY and XDG_RUNTIME_DIR so that "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" is a
+# Unix socket. An explicit name is checked in every directory first; without one, the compositor
+# serving $DISPLAY wins, then the newest socket.
+select_wayland() {
+    _wl="${WAYLAND_DISPLAY:-}"
+    if [ -n "$_wl" ]; then
+        case "$_wl" in
+        /*)
+            if [ -S "$_wl" ]; then
+                WAYLAND_DISPLAY="$_wl"
+                XDG_RUNTIME_DIR="${_wl%/*}"
+                export WAYLAND_DISPLAY XDG_RUNTIME_DIR
+                return 0
+            fi
+            ;;
+        *)
+            for _dir in $WAYLAND_DIRS; do
+                [ -n "$_dir" ] || continue
+                if [ -S "$_dir/$_wl" ]; then
+                    WAYLAND_DISPLAY="$_wl"
+                    XDG_RUNTIME_DIR="$_dir"
+                    export WAYLAND_DISPLAY XDG_RUNTIME_DIR
+                    return 0
+                fi
+            done
+            ;;
+        esac
+        unset WAYLAND_DISPLAY
+    fi
+    _best=""
+    _best_age=""
+    for _dir in $WAYLAND_DIRS; do
+        [ -n "$_dir" ] || continue
+        for _sock in "$_dir"/wayland-*; do
+            [ -S "$_sock" ] || continue
+            if [ -n "${DISPLAY:-}" ] && wayland_serves_display "$_sock" "$DISPLAY"; then
+                WAYLAND_DISPLAY="${_sock##*/}"
+                XDG_RUNTIME_DIR="${_sock%/*}"
+                export WAYLAND_DISPLAY XDG_RUNTIME_DIR
+                return 0
+            fi
+            _age="$(stat -c %Y "$_sock" 2>/dev/null || echo 0)"
+            if [ -z "$_best" ] || [ "$_age" -gt "$_best_age" ]; then
+                _best="$_sock"
+                _best_age="$_age"
+            fi
+        done
+    done
+    [ -n "$_best" ] || return 1
+    WAYLAND_DISPLAY="${_best##*/}"
+    XDG_RUNTIME_DIR="${_best%/*}"
+    export WAYLAND_DISPLAY XDG_RUNTIME_DIR
+}
+
+# Display selection: Wayland when a session socket is reachable, otherwise X11.
+if select_wayland; then
+    # SwiftShader's ICD (chromium) segfaults on this device, and Termux KWin advertises no
+    # linux-dmabuf, so the Adreno driver cannot present through Wayland. Lavapipe presents
+    # through wl_shm. VK_ICD_FILENAMES or VK_DRIVER_FILES picks another driver instead.
+    if [ -z "${VK_ICD_FILENAMES:-}" ] && [ -f "$PREFIX/share/vulkan/icd.d/lvp_icd.aarch64.json" ]; then
+        export VK_ICD_FILENAMES="$PREFIX/share/vulkan/icd.d/lvp_icd.aarch64.json"
+        # VK_DRIVER_FILES outranks VK_ICD_FILENAMES in the loader; packages that ship a private
+        # Mesa (mfac-mesa) export it, and that driver cannot present here.
+        unset VK_DRIVER_FILES
+    fi
 else
-    [ -n "${WAYLAND_DISPLAY:-}" ] && unset WAYLAND_DISPLAY
+    unset WAYLAND_DISPLAY
     if [ -z "${DISPLAY:-}" ]; then
         for x in "$PREFIX/tmp/.X11-unix/X"* "/tmp/.X11-unix/X"*; do
             [ -e "$x" ] || continue
@@ -40,6 +119,9 @@ else
     export WGPU_BACKEND="${WGPU_BACKEND:-vulkan}"
     if [ -z "${VK_ICD_FILENAMES:-}" ] && [ -f "$PREFIX/share/vulkan/icd.d/lvp_icd.aarch64.json" ]; then
         export VK_ICD_FILENAMES="$PREFIX/share/vulkan/icd.d/lvp_icd.aarch64.json"
+        # VK_DRIVER_FILES outranks VK_ICD_FILENAMES in the loader; packages that ship a private
+        # Mesa (mfac-mesa) export it, and that driver cannot present here.
+        unset VK_DRIVER_FILES
     fi
     # Xwayland started by a Wayland desktop keeps its cookie in -auth; discover it when absent.
     if [ -z "${XAUTHORITY:-}" ] && command -v pgrep >/dev/null 2>&1; then
