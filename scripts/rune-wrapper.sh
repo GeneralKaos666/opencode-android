@@ -29,20 +29,21 @@ kwin_for_socket() {
     pgrep -f -- "--socket ${1##*/}( |\$)" 2>/dev/null | head -1
 }
 
-# True when $1 is a compositor this process can use. Finished sessions leave their
-# kwin_wayland_wrapper behind after the session exits, so only a compositor still parented by
-# plasma_session (or startplasma-wayland) is live. Inside a chameleon session another session's
-# compositor is unusable too: the socket is reachable, but the device layer below each program
-# belongs to its own chameleon-kernel.
+# True when $1 is a compositor this process can use. A chameleon session is live while its
+# chameleon-init runs, and a compositor of another chameleon session is never usable: sockets are
+# shared, but the device layer below each program belongs to its own chameleon-kernel. Outside
+# chameleon, finished sessions leave their kwin_wayland_wrapper behind, so only a compositor still
+# parented by plasma_session (or startplasma-wayland) counts.
 session_usable() {
     _pid="$(kwin_for_socket "$1")"
     [ -n "$_pid" ] || return 1
-    if [ -n "${CHAMELEON_INIT:-}" ]; then
-        _peer="$(tr '\0' '\n' < "/proc/$_pid/environ" 2>/dev/null |
-            sed -n 's/^CHAMELEON_INIT=//p')"
-        if [ -n "$_peer" ] && [ "$_peer" != "$CHAMELEON_INIT" ]; then
-            return 1
-        fi
+    _peer="$(tr '\0' '\n' < "/proc/$_pid/environ" 2>/dev/null |
+        sed -n 's/^CHAMELEON_INIT=//p')"
+    if [ -n "${CHAMELEON_INIT:-}" ] || [ -n "$_peer" ]; then
+        [ -n "$_peer" ] || return 1
+        [ -z "${CHAMELEON_INIT:-}" ] || [ "$_peer" = "$CHAMELEON_INIT" ] || return 1
+        kill -0 "$_peer" 2>/dev/null || return 1
+        return 0
     fi
     _hops=0
     while [ -n "$_pid" ] && [ "$_pid" != 0 ] && [ "$_pid" != 1 ] && [ "$_hops" -lt 12 ]; do

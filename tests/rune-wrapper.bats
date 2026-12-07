@@ -131,9 +131,9 @@ PY
     # Sockets are shared, but the device layer below a program belongs to its own kernel; attaching
     # to the other session's compositor aborts before a window can appear.
     mk_socket "$SANDBOX/tmp/wayland-95"
-    start_fake_session wayland-95 other-session
+    start_fake_session wayland-95 999999
     run env -u WAYLAND_DISPLAY -u DISPLAY -u VK_ICD_FILENAMES -u XAUTHORITY \
-        CHAMELEON_INIT=our-session PREFIX="$SANDBOX" RUNE_WAYLAND_DIRS="$SANDBOX/tmp" \
+        CHAMELEON_INIT="$$" PREFIX="$SANDBOX" RUNE_WAYLAND_DIRS="$SANDBOX/tmp" \
         sh "$WRAPPER"
     stop_fake_session
     assert_failure
@@ -141,11 +141,22 @@ PY
     assert_contains "$output" "chameleon kwin_wayland opencode-rune"
 }
 
+@test "ignores a compositor whose chameleon session has ended" {
+    # A killed session leaves kwin_wayland running on its socket, but its chameleon-init is gone.
+    mk_socket "$SANDBOX/tmp/wayland-97"
+    start_fake_session wayland-97 999999
+    run env -u WAYLAND_DISPLAY -u DISPLAY -u VK_ICD_FILENAMES -u XAUTHORITY -u CHAMELEON_INIT \
+        PREFIX="$SANDBOX" RUNE_WAYLAND_DIRS="$SANDBOX/tmp" sh "$WRAPPER"
+    stop_fake_session
+    assert_failure
+    assert_contains "$output" "no display found"
+}
+
 @test "uses a compositor of its own chameleon session" {
     mk_socket "$SANDBOX/tmp/wayland-96"
-    start_fake_session wayland-96 our-session
+    start_fake_session wayland-96 "$$"
     run env -u WAYLAND_DISPLAY -u DISPLAY -u VK_ICD_FILENAMES -u XAUTHORITY \
-        CHAMELEON_INIT=our-session PREFIX="$SANDBOX" RUNE_WAYLAND_DIRS="$SANDBOX/tmp" \
+        CHAMELEON_INIT="$$" PREFIX="$SANDBOX" RUNE_WAYLAND_DIRS="$SANDBOX/tmp" \
         sh "$WRAPPER"
     stop_fake_session
     assert_success

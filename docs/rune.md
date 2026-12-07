@@ -32,7 +32,9 @@ parented by `plasma_session` wins, then the newest reachable socket;
 after a crash or a second start: finished sessions leave their `kwin_wayland`
 behind, and those sockets accept clients but show nothing. Inside a Chameleon session
 sockets owned by another session are ignored as well, because the device layer below
-each program belongs to its own `chameleon-kernel`.
+each program belongs to its own `chameleon-kernel`. A compositor whose `CHAMELEON_INIT`
+process has ended is dead even while its `kwin_wayland` still runs, so the wrapper
+requires that session process to be alive.
 
 Wayland pins lavapipe through `VK_ICD_FILENAMES`. The Adreno driver cannot present
 through this compositor: Termux KWin advertises no `zwp_linux_dmabuf_v1`, which the
