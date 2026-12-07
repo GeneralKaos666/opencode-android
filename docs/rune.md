@@ -18,6 +18,11 @@ termux-x11 :0 &              # or open the Termux:X11 app; display :0
 opencode-rune
 ```
 
+With Chameleon, start the desktop first (`chameleon startplasma-wayland`) and launch
+Rune from the Plasma launcher. `chameleon opencode-rune` starts a new session with no
+compositor, so the GUI has nothing to open a window on; use
+`chameleon kwin_wayland opencode-rune` to get the compositor and the GUI in one session.
+
 The wrapper selects the display at launch. Compositor sockets are looked up in
 `$XDG_RUNTIME_DIR`, `$PREFIX/tmp` and `/tmp`, because Termux KWin publishes
 `wayland-*` in `$PREFIX/tmp` while a shell often carries `XDG_RUNTIME_DIR=$HOME/.tmp`.
@@ -25,7 +30,9 @@ An absolute `WAYLAND_DISPLAY` is used as-is. Without one, the compositor still
 parented by `plasma_session` wins, then the newest reachable socket;
 `WAYLAND_DISPLAY` and `XDG_RUNTIME_DIR` are exported to match. Liveness matters
 after a crash or a second start: finished sessions leave their `kwin_wayland`
-behind, and those sockets accept clients but show nothing.
+behind, and those sockets accept clients but show nothing. Inside a Chameleon session
+sockets owned by another session are ignored as well, because the device layer below
+each program belongs to its own `chameleon-kernel`.
 
 Wayland pins lavapipe through `VK_ICD_FILENAMES`. The Adreno driver cannot present
 through this compositor: Termux KWin advertises no `zwp_linux_dmabuf_v1`, which the

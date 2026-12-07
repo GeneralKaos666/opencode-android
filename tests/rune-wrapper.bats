@@ -23,6 +23,37 @@ EOF
     mk_socket() {
         python3 -c 'import socket,sys; s=socket.socket(socket.AF_UNIX); s.bind(sys.argv[1])' "$1"
     }
+    # A fake live compositor: comm kwin_wayland, parent comm plasma_session, optional
+    # CHAMELEON_INIT for the cross-session check. Usage: start_fake_session SOCKET [INIT]
+    cat >"$BATS_TEST_TMPDIR/fake_session.py" <<'PY'
+import ctypes, os, subprocess, sys
+env = dict(os.environ)
+env.pop("CHAMELEON_INIT", None)
+if len(sys.argv) > 2 and sys.argv[2]:
+    env["CHAMELEON_INIT"] = sys.argv[2]
+ctypes.CDLL(None).prctl(15, b"plasma_session", 0, 0, 0)  # PR_SET_NAME
+child = subprocess.Popen(
+    [sys.executable, "-c",
+     "import ctypes,time;"
+     "ctypes.CDLL(None).prctl(15,b'kwin_wayland',0,0,0);"
+     "time.sleep(60)",
+     "--socket", sys.argv[1], "--xwayland-display", ":7"],
+    env=env)
+with open(sys.argv[3], "w") as f:
+    f.write(str(child.pid))
+child.wait()
+PY
+    start_fake_session() {
+        python3 "$BATS_TEST_TMPDIR/fake_session.py" "$1" "${2-}" "$BATS_TEST_TMPDIR/kwin.pid" &
+        for _ in 1 2 3 4 5 6 7 8 9 10; do
+            [ -s "$BATS_TEST_TMPDIR/kwin.pid" ] && break
+            sleep 0.3
+        done
+    }
+    stop_fake_session() {
+        kill "$(cat "$BATS_TEST_TMPDIR/kwin.pid" 2>/dev/null)" 2>/dev/null || true
+        rm -f "$BATS_TEST_TMPDIR/kwin.pid"
+    }
     WRAPPER="$REPO_ROOT/scripts/rune-wrapper.sh"
 }
 
@@ -88,29 +119,37 @@ EOF
     mk_socket "$SANDBOX/tmp/wayland-93"
     mk_socket "$SANDBOX/tmp/wayland-94"
     touch -d '2020-01-01 00:00:00' "$SANDBOX/tmp/wayland-93"
-    cat >"$BATS_TEST_TMPDIR/live_session.py" <<'PY'
-import ctypes, subprocess, sys
-ctypes.CDLL(None).prctl(15, b"plasma_session", 0, 0, 0)  # PR_SET_NAME
-child = subprocess.Popen(
-    [sys.executable, "-c",
-     "import ctypes,time;"
-     "ctypes.CDLL(None).prctl(15,b'kwin_wayland',0,0,0);"
-     "time.sleep(60)",
-     "--socket", "wayland-93", "--xwayland-display", ":7"])
-with open(sys.argv[1], "w") as f:
-    f.write(str(child.pid))
-child.wait()
-PY
-    python3 "$BATS_TEST_TMPDIR/live_session.py" "$BATS_TEST_TMPDIR/kwin.pid" &
-    for _ in 1 2 3 4 5 6 7 8 9 10; do
-        [ -s "$BATS_TEST_TMPDIR/kwin.pid" ] && break
-        sleep 0.3
-    done
-    run env -u WAYLAND_DISPLAY -u DISPLAY -u VK_ICD_FILENAMES -u XAUTHORITY \
+    start_fake_session wayland-93
+    run env -u WAYLAND_DISPLAY -u DISPLAY -u VK_ICD_FILENAMES -u XAUTHORITY -u CHAMELEON_INIT \
         PREFIX="$SANDBOX" RUNE_WAYLAND_DIRS="$SANDBOX/tmp" sh "$WRAPPER"
-    kill "$(cat "$BATS_TEST_TMPDIR/kwin.pid")" 2>/dev/null || true
+    stop_fake_session
     assert_success
     assert_contains "$output" "WAYLAND_DISPLAY=wayland-93"
+}
+
+@test "ignores another chameleon session's compositor" {
+    # Sockets are shared, but the device layer below a program belongs to its own kernel; attaching
+    # to the other session's compositor aborts before a window can appear.
+    mk_socket "$SANDBOX/tmp/wayland-95"
+    start_fake_session wayland-95 other-session
+    run env -u WAYLAND_DISPLAY -u DISPLAY -u VK_ICD_FILENAMES -u XAUTHORITY \
+        CHAMELEON_INIT=our-session PREFIX="$SANDBOX" RUNE_WAYLAND_DIRS="$SANDBOX/tmp" \
+        sh "$WRAPPER"
+    stop_fake_session
+    assert_failure
+    assert_contains "$output" "no compositor in this chameleon session"
+    assert_contains "$output" "chameleon kwin_wayland opencode-rune"
+}
+
+@test "uses a compositor of its own chameleon session" {
+    mk_socket "$SANDBOX/tmp/wayland-96"
+    start_fake_session wayland-96 our-session
+    run env -u WAYLAND_DISPLAY -u DISPLAY -u VK_ICD_FILENAMES -u XAUTHORITY \
+        CHAMELEON_INIT=our-session PREFIX="$SANDBOX" RUNE_WAYLAND_DIRS="$SANDBOX/tmp" \
+        sh "$WRAPPER"
+    stop_fake_session
+    assert_success
+    assert_contains "$output" "WAYLAND_DISPLAY=wayland-96"
 }
 
 @test "X11 session defaults to :0 and pins lavapipe" {

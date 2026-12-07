@@ -29,12 +29,21 @@ kwin_for_socket() {
     pgrep -f -- "--socket ${1##*/}( |\$)" 2>/dev/null | head -1
 }
 
-# True when $1 is a compositor the user is looking at. Finished sessions leave their
+# True when $1 is a compositor this process can use. Finished sessions leave their
 # kwin_wayland_wrapper behind after the session exits, so only a compositor still parented by
-# plasma_session (or startplasma-wayland) is live.
-session_live() {
+# plasma_session (or startplasma-wayland) is live. Inside a chameleon session another session's
+# compositor is unusable too: the socket is reachable, but the device layer below each program
+# belongs to its own chameleon-kernel.
+session_usable() {
     _pid="$(kwin_for_socket "$1")"
     [ -n "$_pid" ] || return 1
+    if [ -n "${CHAMELEON_INIT:-}" ]; then
+        _peer="$(tr '\0' '\n' < "/proc/$_pid/environ" 2>/dev/null |
+            sed -n 's/^CHAMELEON_INIT=//p')"
+        if [ -n "$_peer" ] && [ "$_peer" != "$CHAMELEON_INIT" ]; then
+            return 1
+        fi
+    fi
     _hops=0
     while [ -n "$_pid" ] && [ "$_pid" != 0 ] && [ "$_pid" != 1 ] && [ "$_hops" -lt 12 ]; do
         case "$(cat "/proc/$_pid/comm" 2>/dev/null)" in
@@ -91,12 +100,15 @@ select_wayland() {
         [ -n "$_dir" ] || continue
         for _sock in "$_dir"/wayland-*; do
             [ -S "$_sock" ] || continue
-            if session_live "$_sock"; then
+            if session_usable "$_sock"; then
                 WAYLAND_DISPLAY="${_sock##*/}"
                 XDG_RUNTIME_DIR="${_sock%/*}"
                 export WAYLAND_DISPLAY XDG_RUNTIME_DIR
                 return 0
             fi
+            # A socket whose compositor is identifiable but dead, or belongs to another chameleon
+            # session, never shows a window, so it is not a fallback.
+            [ -n "$(kwin_for_socket "$_sock")" ] && continue
             _age="$(stat -c %Y "$_sock" 2>/dev/null || echo 0)"
             if [ -z "$_best" ] || [ "$_age" -gt "$_best_age" ]; then
                 _best="$_sock"
@@ -123,11 +135,17 @@ if select_wayland; then
     fi
 else
     unset WAYLAND_DISPLAY
+    # A chameleon session's X server is its own kwin's Xwayland, so without a usable compositor
+    # there is nothing to connect to; another session's Xwayland is not this session's screen.
+    if [ -n "${CHAMELEON_INIT:-}" ] && [ -z "${DISPLAY:-}" ]; then
+        echo "opencode-rune: no compositor in this chameleon session; start it from the desktop, or run: chameleon kwin_wayland opencode-rune" >&2
+        exit 1
+    fi
     if [ -z "${DISPLAY:-}" ]; then
         # No compositor to ask, so take the X server of the last live session, then any socket.
         for _sock in $WAYLAND_DIRS/wayland-*; do
             [ -S "$_sock" ] || continue
-            if session_live "$_sock"; then
+            if session_usable "$_sock"; then
                 DISPLAY="$(kwin_xwayland_display "$_sock" || true)"
                 [ -n "$DISPLAY" ] && break
             fi
