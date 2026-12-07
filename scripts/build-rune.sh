@@ -99,7 +99,7 @@ if ! grep -a -q 'libwayland-client\.so' "$BIN"; then
     echo "built binary lacks winit's Wayland backend (check rune's android-desktop feature)" >&2
     exit 1
 fi
-if ! grep -a -q 'libwayland-cursor\.so' "$BIN"; then
+if ! grep -a -q 'wayland-cursor-rs' "$BIN"; then
     echo "built binary lacks wayland-cursor, so winit's Wayland backend is incomplete" >&2
     exit 1
 fi
