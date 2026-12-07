@@ -72,13 +72,45 @@ EOF
 }
 
 @test "uses the newest compositor socket when WAYLAND_DISPLAY is unset" {
-    mk_socket "$SANDBOX/tmp/wayland-1"
-    touch -d '2020-01-01 00:00:00' "$SANDBOX/tmp/wayland-1"
-    mk_socket "$SANDBOX/tmp/wayland-2"
+    # High numbers keep the names clear of sessions running on the test host.
+    mk_socket "$SANDBOX/tmp/wayland-91"
+    touch -d '2020-01-01 00:00:00' "$SANDBOX/tmp/wayland-91"
+    mk_socket "$SANDBOX/tmp/wayland-92"
     run env -u WAYLAND_DISPLAY -u DISPLAY -u VK_ICD_FILENAMES -u XAUTHORITY \
         PREFIX="$SANDBOX" RUNE_WAYLAND_DIRS="$SANDBOX/tmp" sh "$WRAPPER"
     assert_success
-    assert_contains "$output" "WAYLAND_DISPLAY=wayland-2"
+    assert_contains "$output" "WAYLAND_DISPLAY=wayland-92"
+}
+
+@test "prefers a live session over a newer stale socket" {
+    # A finished Plasma session leaves its kwin_wayland behind; only a compositor still under
+    # plasma_session is the one the user is looking at.
+    mk_socket "$SANDBOX/tmp/wayland-93"
+    mk_socket "$SANDBOX/tmp/wayland-94"
+    touch -d '2020-01-01 00:00:00' "$SANDBOX/tmp/wayland-93"
+    cat >"$BATS_TEST_TMPDIR/live_session.py" <<'PY'
+import ctypes, subprocess, sys
+ctypes.CDLL(None).prctl(15, b"plasma_session", 0, 0, 0)  # PR_SET_NAME
+child = subprocess.Popen(
+    [sys.executable, "-c",
+     "import ctypes,time;"
+     "ctypes.CDLL(None).prctl(15,b'kwin_wayland',0,0,0);"
+     "time.sleep(60)",
+     "--socket", "wayland-93", "--xwayland-display", ":7"])
+with open(sys.argv[1], "w") as f:
+    f.write(str(child.pid))
+child.wait()
+PY
+    python3 "$BATS_TEST_TMPDIR/live_session.py" "$BATS_TEST_TMPDIR/kwin.pid" &
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+        [ -s "$BATS_TEST_TMPDIR/kwin.pid" ] && break
+        sleep 0.3
+    done
+    run env -u WAYLAND_DISPLAY -u DISPLAY -u VK_ICD_FILENAMES -u XAUTHORITY \
+        PREFIX="$SANDBOX" RUNE_WAYLAND_DIRS="$SANDBOX/tmp" sh "$WRAPPER"
+    kill "$(cat "$BATS_TEST_TMPDIR/kwin.pid")" 2>/dev/null || true
+    assert_success
+    assert_contains "$output" "WAYLAND_DISPLAY=wayland-93"
 }
 
 @test "X11 session defaults to :0 and pins lavapipe" {

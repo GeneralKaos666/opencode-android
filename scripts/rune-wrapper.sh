@@ -24,22 +24,41 @@ export OPENCODE_DESKTOP_SERVER_CHANNEL="${OPENCODE_DESKTOP_SERVER_CHANNEL:-andro
 # variable alone.
 WAYLAND_DIRS="${RUNE_WAYLAND_DIRS:-${XDG_RUNTIME_DIR:-} $PREFIX/tmp /tmp}"
 
-# True when a running kwin_wayland owns $1 and serves $2 (a DISPLAY such as :0) through Xwayland.
-wayland_serves_display() {
-    _name="${1##*/}"
-    _display="$2"
-    command -v pgrep >/dev/null 2>&1 || return 1
-    for _pid in $(pgrep -f -- "--socket ${_name}( |\$)" 2>/dev/null || true); do
-        _xd="$(tr '\0' '\n' < "/proc/$_pid/cmdline" 2>/dev/null |
-            awk '$0 == "--xwayland-display" { getline; print; exit }')"
-        [ -n "$_xd" ] && [ "$_xd" = "$_display" ] && return 0
+# The kwin_wayland owning $1, if any.
+kwin_for_socket() {
+    pgrep -f -- "--socket ${1##*/}( |\$)" 2>/dev/null | head -1
+}
+
+# True when $1 is a compositor the user is looking at. Finished sessions leave their
+# kwin_wayland_wrapper behind after the session exits, so only a compositor still parented by
+# plasma_session (or startplasma-wayland) is live.
+session_live() {
+    _pid="$(kwin_for_socket "$1")"
+    [ -n "$_pid" ] || return 1
+    _hops=0
+    while [ -n "$_pid" ] && [ "$_pid" != 0 ] && [ "$_pid" != 1 ] && [ "$_hops" -lt 12 ]; do
+        case "$(cat "/proc/$_pid/comm" 2>/dev/null)" in
+        plasma_session* | startplasma-wayland*) return 0 ;;
+        esac
+        _pid="$(awk '{print $4}' "/proc/$_pid/stat" 2>/dev/null || true)"
+        _hops=$((_hops + 1))
     done
     return 1
 }
 
+# The X display served by the compositor owning $1, if it names one.
+kwin_xwayland_display() {
+    _pid="$(kwin_for_socket "$1")"
+    [ -n "$_pid" ] || return 1
+    _xd="$(tr '\0' '\n' < "/proc/$_pid/cmdline" 2>/dev/null |
+        awk '$0 == "--xwayland-display" { getline; print; exit }')"
+    [ -n "$_xd" ] || return 1
+    printf '%s\n' "$_xd"
+}
+
 # Exports WAYLAND_DISPLAY and XDG_RUNTIME_DIR so that "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" is a
-# Unix socket. An explicit name is checked in every directory first; without one, the compositor
-# serving $DISPLAY wins, then the newest socket.
+# Unix socket. An explicit name is checked in every directory first; without one, the live
+# session wins, then the newest socket.
 select_wayland() {
     _wl="${WAYLAND_DISPLAY:-}"
     if [ -n "$_wl" ]; then
@@ -72,7 +91,7 @@ select_wayland() {
         [ -n "$_dir" ] || continue
         for _sock in "$_dir"/wayland-*; do
             [ -S "$_sock" ] || continue
-            if [ -n "${DISPLAY:-}" ] && wayland_serves_display "$_sock" "$DISPLAY"; then
+            if session_live "$_sock"; then
                 WAYLAND_DISPLAY="${_sock##*/}"
                 XDG_RUNTIME_DIR="${_sock%/*}"
                 export WAYLAND_DISPLAY XDG_RUNTIME_DIR
@@ -104,6 +123,16 @@ if select_wayland; then
     fi
 else
     unset WAYLAND_DISPLAY
+    if [ -z "${DISPLAY:-}" ]; then
+        # No compositor to ask, so take the X server of the last live session, then any socket.
+        for _sock in $WAYLAND_DIRS/wayland-*; do
+            [ -S "$_sock" ] || continue
+            if session_live "$_sock"; then
+                DISPLAY="$(kwin_xwayland_display "$_sock" || true)"
+                [ -n "$DISPLAY" ] && break
+            fi
+        done
+    fi
     if [ -z "${DISPLAY:-}" ]; then
         for x in "$PREFIX/tmp/.X11-unix/X"* "/tmp/.X11-unix/X"*; do
             [ -e "$x" ] || continue
