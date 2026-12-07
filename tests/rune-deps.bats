@@ -37,6 +37,7 @@ EOF
     grep -F 'winit = { path = "../rune/vendor/winit" }' "$APP/Cargo.toml"
     grep -F 'arboard = { path = "vendor/arboard" }' "$APP/Cargo.toml"
     grep -F 'wayland-cursor = { path = "../rune/vendor/wayland-cursor" }' "$APP/Cargo.toml"
+    grep -F 'smithay-client-toolkit = { path = "../rune/vendor/sctk" }' "$APP/Cargo.toml"
     ! grep -F 'github.com/anomalyco/rune' "$APP/Cargo.toml"
 }
 

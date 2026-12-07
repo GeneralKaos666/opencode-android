@@ -74,12 +74,14 @@ moves with each dev tag, so `scripts/patch-opencode-rune-deps.py` rewrites those
 sibling `../rune` paths, enables `android-desktop` on `rune`, and adds the `arboard` path dependency. An
 unmapped Rune crate fails the fetch instead of silently leaving a git dependency.
 
-`patches/wayland-cursor-android.patch` applies to the pinned `wayland-cursor`
-crate (`WAYLAND_CURSOR_VERSION`, SHA-256 in `rune.env`): its shared-memory pool
-falls back to `rustix::shm`, which rustix compiles out on Android, so the patch
-keeps the `memfd_create` path and drops the `shm_open` fallback. `fetch-rune.sh`
-downloads the crate, verifies the checksum, applies the patch and stages it as
-`vendor/wayland-cursor` inside the Rune checkout.
+`patches/wayland-cursor-android.patch` and `patches/sctk-android.patch` apply to
+the pinned `wayland-cursor` and `smithay-client-toolkit` crates
+(`WAYLAND_CURSOR_VERSION`, `SCTK_VERSION`, SHA-256 in `rune.env`): both fall
+back to `rustix::shm`, which rustix compiles out on Android, so the patches keep
+the `memfd_create` path and drop the `shm_open` fallback. `fetch-rune.sh`
+downloads the crates, verifies the checksums, applies the patches and stages
+them as `vendor/wayland-cursor` and `vendor/sctk` inside the Rune checkout; the
+app manifest patches both crates to those paths.
 
 `patches/arboard-android-x11.patch` applies to the pinned `arboard` crate (`ARBOARD_VERSION`,
 SHA-256 in `rune.env`): its X11 platform is enabled for Android and Wayland compiled out.
