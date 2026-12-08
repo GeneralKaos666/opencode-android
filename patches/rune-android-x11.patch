@@ -369,7 +369,7 @@ index 95bfc6bd9..2e757015e 100644
  #[cfg(all(test, not(target_os = "android")))]
  pub(crate) mod android;
 diff --git a/crates/rune/src/platform/embed.rs b/crates/rune/src/platform/embed.rs
-index b2ba61a2c..076d21887 100644
+index b2ba61a2c..059e8e521 100644
 --- a/crates/rune/src/platform/embed.rs
 +++ b/crates/rune/src/platform/embed.rs
 @@ -5,7 +5,7 @@
@@ -408,7 +408,30 @@ index b2ba61a2c..076d21887 100644
  pub(crate) unsafe fn android_gpu_and_surface(
      native_window: *mut c_void,
      transparent: bool,
-@@ -205,7 +205,7 @@ impl LayerHostCore {
+@@ -89,6 +89,7 @@ pub fn prewarm() {
+ /// Safe to call multiple times (only the first call starts background work) and panic-safe.
+ #[cfg(target_os = "android")]
+ pub fn prewarm() {
++    #[cfg(not(feature = "android-desktop"))]
+     crate::platform::android::prewarm::start();
+ }
+ 
+@@ -162,12 +163,12 @@ impl LayerHostCore {
+             .ok_or_else(|| "embedded native surface has no supported wgpu surface configuration".to_owned())?;
+         crate::window::configure(&surface, &gpu, &config)?;
+         let target_format = crate::window::blend_target(config.format, srgb_blend);
+-        #[cfg(target_os = "android")]
++        #[cfg(all(target_os = "android", not(feature = "android-desktop")))]
+         let mut renderer = match crate::platform::android::prewarm::take_renderer(&gpu, target_format) {
+             Some(prewarmed) => prewarmed,
+             None => Renderer::try_new(&gpu.device, target_format)?,
+         };
+-        #[cfg(not(target_os = "android"))]
++        #[cfg(not(all(target_os = "android", not(feature = "android-desktop"))))]
+         let mut renderer = Renderer::try_new(&gpu.device, target_format)?;
+         renderer.attach_gpu(&gpu);
+         renderer.set_srgb_blend(srgb_blend);
+@@ -205,7 +206,7 @@ impl LayerHostCore {
          Self::from_gpu_and_surface(gpu, surface, viewport, scale)
      }
  
@@ -417,7 +440,7 @@ index b2ba61a2c..076d21887 100644
      unsafe fn from_native_window(
          native_window: *mut c_void,
          viewport: (f32, f32),
-@@ -239,7 +239,7 @@ impl LayerHostCore {
+@@ -239,7 +240,7 @@ impl LayerHostCore {
          self.suspended = true;
      }
  
@@ -426,7 +449,7 @@ index b2ba61a2c..076d21887 100644
      fn attach_surface(
          &mut self,
          rt: &mut RuntimeCore,
-@@ -288,7 +288,7 @@ impl LayerHostCore {
+@@ -288,7 +289,7 @@ impl LayerHostCore {
          self.attach_surface(rt, surface, viewport, scale, "CAMetalLayer has no supported wgpu surface configuration")
      }
  
@@ -435,7 +458,7 @@ index b2ba61a2c..076d21887 100644
      unsafe fn attach_native_window(
          &mut self,
          rt: &mut RuntimeCore,
-@@ -486,7 +486,7 @@ impl<S: 'static> LayerHost<S> {
+@@ -486,7 +487,7 @@ impl<S: 'static> LayerHost<S> {
      /// `native_window` must be a valid `ANativeWindow` pointer that outlives the attached
      /// surface (call [`Self::detach_surface`] before `ANativeWindow_release` or returning from
      /// `SurfaceHolder.Callback.surfaceDestroyed`).
@@ -444,7 +467,7 @@ index b2ba61a2c..076d21887 100644
      pub unsafe fn from_native_window(
          native_window: *mut c_void,
          spec: &AppSpec<S>,
-@@ -500,7 +500,7 @@ impl<S: 'static> LayerHost<S> {
+@@ -500,7 +501,7 @@ impl<S: 'static> LayerHost<S> {
          unsafe { Self::from_native_window_configured(native_window, spec, state, viewport, scale, dark, wake, None) }
      }
  
@@ -453,7 +476,7 @@ index b2ba61a2c..076d21887 100644
      pub(crate) unsafe fn from_native_window_configured(
          native_window: *mut c_void,
          spec: &AppSpec<S>,
-@@ -540,7 +540,7 @@ impl<S: 'static> LayerHost<S> {
+@@ -540,7 +541,7 @@ impl<S: 'static> LayerHost<S> {
      /// # Safety
      /// `native_window` must be a valid `ANativeWindow` pointer that outlives the attached
      /// surface until the next [`Self::detach_surface`] or drop.
@@ -462,6 +485,103 @@ index b2ba61a2c..076d21887 100644
      pub unsafe fn attach_native_window(
          &mut self,
          native_window: *mut c_void,
+diff --git a/crates/rune/src/render/pipelines/cache.rs b/crates/rune/src/render/pipelines/cache.rs
+index e5fcad581..b369875f2 100644
+--- a/crates/rune/src/render/pipelines/cache.rs
++++ b/crates/rune/src/render/pipelines/cache.rs
+@@ -331,7 +331,7 @@ struct Store {
+     damage_clear: BoundedList<wgpu::TextureFormat, wgpu::RenderPipeline>,
+     surface_alpha_base: BoundedList<bool, SurfaceAlphaBase>,
+     surface_alpha: BoundedList<(wgpu::TextureFormat, bool), wgpu::RenderPipeline>,
+-    #[cfg(target_os = "android")]
++    #[cfg(all(target_os = "android", not(feature = "android-desktop")))]
+     disk_cache: Option<crate::platform::android::pipeline_cache::DeviceDiskCache>,
+ }
+ 
+@@ -589,7 +589,7 @@ pub(crate) struct DevicePipelineGuard {
+ 
+ impl DevicePipelineGuard {
+     pub(crate) fn register(adapter: &wgpu::Adapter, device: &wgpu::Device) -> Self {
+-        #[cfg(not(target_os = "android"))]
++        #[cfg(not(all(target_os = "android", not(feature = "android-desktop"))))]
+         let _ = adapter;
+         let Some(id) = DeviceId::of(device) else {
+             return Self { cache: CacheHandle::new(DevicePipelineCache::new(None)) };
+@@ -607,7 +607,7 @@ impl DevicePipelineGuard {
+         }
+         // Open Android's persisted Vulkan `wgpu::PipelineCache` outside `REGISTRY` so disk I/O
+         // and `vkCreatePipelineCache` never contend with the global device-cache lock.
+-        #[cfg(target_os = "android")]
++        #[cfg(all(target_os = "android", not(feature = "android-desktop")))]
+         let mut disk_cache =
+             crate::platform::android::pipeline_cache::DeviceDiskCache::open(adapter, device);
+         let cache = with_registry(|reg| {
+@@ -620,14 +620,14 @@ impl DevicePipelineGuard {
+                 return existing;
+             }
+             let fresh = CacheHandle::new(DevicePipelineCache::new(Some(id)));
+-            #[cfg(target_os = "android")]
++            #[cfg(all(target_os = "android", not(feature = "android-desktop")))]
+             if let Some(dc) = disk_cache.take() {
+                 fresh.write(|s| s.disk_cache = Some(dc));
+             }
+             reg.push((id, CacheHandle::downgrade(&fresh)));
+             fresh
+         });
+-        #[cfg(target_os = "android")]
++        #[cfg(all(target_os = "android", not(feature = "android-desktop")))]
+         drop(disk_cache);
+         Self { cache }
+     }
+@@ -686,11 +686,11 @@ pub(crate) fn for_device(device: &wgpu::Device) -> Option<CacheHandle> {
+ /// Returns the device's Vulkan `wgpu::PipelineCache` handle on Android (or `None` elsewhere or
+ /// when `PIPELINE_CACHE` is unavailable).
+ pub(crate) fn wgpu_pipeline_cache(device: &wgpu::Device) -> Option<wgpu::PipelineCache> {
+-    #[cfg(target_os = "android")]
++    #[cfg(all(target_os = "android", not(feature = "android-desktop")))]
+     {
+         for_device(device)?.read(|s| s.disk_cache.as_ref().map(|dc| dc.pipeline_cache())).flatten()
+     }
+-    #[cfg(not(target_os = "android"))]
++    #[cfg(not(all(target_os = "android", not(feature = "android-desktop"))))]
+     {
+         let _ = device;
+         None
+@@ -699,7 +699,7 @@ pub(crate) fn wgpu_pipeline_cache(device: &wgpu::Device) -> Option<wgpu::Pipelin
+ 
+ /// Marks that a new render pipeline was created against `device`'s Vulkan `PipelineCache`.
+ pub(crate) fn note_pipeline_compiled(device: &wgpu::Device) {
+-    #[cfg(target_os = "android")]
++    #[cfg(all(target_os = "android", not(feature = "android-desktop")))]
+     if let Some(cache) = for_device(device) {
+         cache.read(|s| {
+             if let Some(dc) = &s.disk_cache {
+@@ -707,14 +707,14 @@ pub(crate) fn note_pipeline_compiled(device: &wgpu::Device) {
+             }
+         });
+     }
+-    #[cfg(not(target_os = "android"))]
++    #[cfg(not(all(target_os = "android", not(feature = "android-desktop"))))]
+     let _ = device;
+ }
+ 
+ /// Schedules a single-flight asynchronous save of `device`'s Android Vulkan `PipelineCache` when
+ /// new pipelines have been compiled since the last save.
+ pub(crate) fn flush_pipeline_cache_async(device: &wgpu::Device) {
+-    #[cfg(target_os = "android")]
++    #[cfg(all(target_os = "android", not(feature = "android-desktop")))]
+     if let Some(cache) = for_device(device)
+         && let Some((key, coordinator)) = cache
+             .read(|s| s.disk_cache.as_ref().map(|dc| dc.save_handle()))
+@@ -738,7 +738,7 @@ pub(crate) fn flush_pipeline_cache_async(device: &wgpu::Device) {
+             },
+         );
+     }
+-    #[cfg(not(target_os = "android"))]
++    #[cfg(not(all(target_os = "android", not(feature = "android-desktop"))))]
+     let _ = device;
+ }
+ 
 diff --git a/crates/rune/src/runtime/input/focus_machine.rs b/crates/rune/src/runtime/input/focus_machine.rs
 index da961100a..4ce1ff05e 100644
 --- a/crates/rune/src/runtime/input/focus_machine.rs
