@@ -34,6 +34,11 @@
 # Env: WORKSPACE (repo root), WORK (default $WORKSPACE/work),
 #      NATIVE_TAG, NATIVE_SERVER_VERSION (see scripts/native-source.sh),
 #      NATIVE_UPSTREAM_URL, NATIVE_CRATE_BASE_URL.
+#
+# --verify-only checks an existing $WORK/native-src without fetching, cloning or
+# patching: exit 0 only when the tree carries the dynamic-link patch (feature
+# switch, path override, Android TARGETS row) and the rewritten lock. The build
+# script uses it to reject a stale tree before cargo sees an unrelated error.
 set -euo pipefail
 
 case "${BASH_SOURCE[0]}" in
@@ -58,6 +63,58 @@ patch_failed() {
     echo "patch failed: $(basename "$1") (context changed; regenerate it against the new tag)" >&2
     exit 1
 }
+
+usage() {
+    awk 'NR == 1 { next } /^#/ { sub(/^# ?/, ""); print; next } { exit }' "${BASH_SOURCE[0]}"
+}
+
+VERIFY_ONLY=0
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --verify-only) VERIFY_ONLY=1; shift ;;
+        -h|--help) usage; exit 0 ;;
+        *) echo "fetch-native: unknown option: $1" >&2; exit 2 ;;
+    esac
+done
+
+# The effect checks live here so --verify-only and a completed fetch agree on
+# what "patched" means. Each message names the missing piece.
+lock_block() {
+    awk '/^name = "opentui-sys"$/ { sys = 1 } sys { print } sys && /^$/ { exit }' "$1"
+}
+
+targets_block() {
+    awk '/^const TARGETS:/ { sys = 1 } sys { print } sys && /^\];/ { exit }' "$1"
+}
+
+verify_tree() {
+    local cli="$SRC/packages/cli-rs" build lock targets lock_entry
+    build="$cli/vendor/opentui-sys/build.rs"
+    lock="$cli/Cargo.lock"
+    [ -f "$cli/Cargo.toml" ] || die "missing $cli/Cargo.toml (no fetched tree?)"
+    [ -d "$cli/vendor/opentui-sys" ] || die "missing $cli/vendor/opentui-sys (staged crate)"
+    [ -f "$build" ] || die "missing $build (staged crate)"
+    [ -f "$lock" ] || die "missing $lock"
+    grep -q 'default-features = false, features = \["tokio", "tree-sitter"\]' "$cli/Cargo.toml" ||
+        die "Cargo.toml still enables opentui's static feature"
+    grep -qF 'opentui-sys = { path = "vendor/opentui-sys" }' "$cli/Cargo.toml" ||
+        die "Cargo.toml has no opentui-sys path override"
+    targets="$(targets_block "$build")"
+    grep -qF '("aarch64-linux-android", "aarch64-linux-android", "libopentui.so", "android-arm64"),' \
+        <<< "$targets" ||
+        die "vendored opentui-sys TARGETS has no aarch64-linux-android row"
+    lock_entry="$(lock_block "$lock")"
+    [ -n "$lock_entry" ] || die "Cargo.lock has no opentui-sys entry"
+    if grep -qE '^(source|checksum) = ' <<< "$lock_entry"; then
+        die "opentui-sys lock entry still names the registry"
+    fi
+}
+
+if [ "$VERIFY_ONLY" = 1 ]; then
+    verify_tree
+    echo "==> native tree verified: $SRC"
+    exit 0
+fi
 
 mkdir -p "$WORK"
 
@@ -224,35 +281,10 @@ apply_patch "$SRC" "$PATCH"
 
 drop_lock_source "$SRC/packages/cli-rs/Cargo.lock"
 
-# A fuzz-applied hunk can land at the wrong offset, so check the effect rather
-# than trusting patch's exit status. The Android row must sit inside the
-# TARGETS array, the manifest must carry the path override, and the lock entry
-# must look like Cargo's own output for a path dependency.
-lock_block() {
-    awk '/^name = "opentui-sys"$/ { sys = 1 } sys { print } sys && /^$/ { exit }' "$1"
-}
-
-targets_block() {
-    awk '/^const TARGETS:/ { sys = 1 } sys { print } sys && /^\];/ { exit }' "$1"
-}
-
-verify_tree() {
-    local cli="$SRC/packages/cli-rs" build="$SRC/packages/cli-rs/vendor/opentui-sys/build.rs"
-    local lock="$SRC/packages/cli-rs/Cargo.lock" targets lock_entry
-    grep -q 'default-features = false, features = \["tokio", "tree-sitter"\]' "$cli/Cargo.toml" ||
-        die "Cargo.toml still enables opentui's static feature"
-    grep -qF 'opentui-sys = { path = "vendor/opentui-sys" }' "$cli/Cargo.toml" ||
-        die "Cargo.toml has no opentui-sys path override"
-    targets="$(targets_block "$build")"
-    grep -qF '("aarch64-linux-android", "aarch64-linux-android", "libopentui.so", "android-arm64"),' \
-        <<< "$targets" ||
-        die "vendored opentui-sys TARGETS has no aarch64-linux-android row"
-    lock_entry="$(lock_block "$lock")"
-    if grep -qE '^(source|checksum) = ' <<< "$lock_entry"; then
-        die "opentui-sys lock entry still names the registry"
-    fi
-}
-
+# The effect checks are shared with --verify-only (defined above): the Android
+# row must sit inside the TARGETS array, the manifest must carry the path
+# override, and the lock entry must look like Cargo's own output for a path
+# dependency.
 verify_tree
 
 # Written only once the tree is good: a failed run must not pin a bad tag for

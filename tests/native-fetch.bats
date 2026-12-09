@@ -226,6 +226,40 @@ run_fetch() {
     [ "$first" = "$second" ]
 }
 
+@test "fetch-native --verify-only accepts the patched tree without git or curl" {
+    make_upstream "$FIXTURES"
+    run_fetch
+    assert_success
+    : > "$CALLS"
+
+    run env PATH="$STUBS:$PATH" CALLS="$CALLS" WORK="$WORK" WORKSPACE="$WORK" \
+        bash "$REPO_ROOT/scripts/fetch-native.sh" --verify-only
+    assert_success
+    assert_contains "$output" "native tree verified"
+    [ ! -s "$CALLS" ]
+}
+
+@test "fetch-native --verify-only names a tree that still enables the static feature" {
+    make_upstream "$FIXTURES"
+    run_fetch
+    assert_success
+    local cli="$WORK/native-src/packages/cli-rs"
+    sed -i 's/default-features = false, features = \["tokio", "tree-sitter"\]/features = ["static", "tokio", "tree-sitter"]/' \
+        "$cli/Cargo.toml"
+
+    run env WORK="$WORK" WORKSPACE="$WORK" \
+        bash "$REPO_ROOT/scripts/fetch-native.sh" --verify-only
+    assert_failure
+    assert_contains "$output" "still enables opentui's static feature"
+}
+
+@test "fetch-native --verify-only rejects a tree that was never fetched" {
+    run env WORK="$WORK" WORKSPACE="$WORK" \
+        bash "$REPO_ROOT/scripts/fetch-native.sh" --verify-only
+    assert_failure
+    assert_contains "$output" "missing"
+}
+
 @test "a previous run's env file pins the tag without resolving upstream" {
     make_upstream "$FIXTURES"
     run_fetch

@@ -1,0 +1,106 @@
+name: spike-native
+
+# TEMPORARY (Task 7): prove that the fetched cli-rs tree links this repository's
+# Android OpenTUI library dynamically. Deleted once the reusable build-native.yml
+# exists (Task 9). Manual only: it builds for hours and publishes nothing.
+on:
+  workflow_dispatch:
+    inputs:
+      native_tag:
+        description: 'cli-rs tag (empty = newest cli-rs-v* tag)'
+        required: false
+        type: string
+      version_suffix:
+        description: 'Package revision recorded in out/native/build-info.env'
+        required: false
+        type: string
+        default: '1'
+
+permissions:
+  contents: read
+
+env:
+  ZIG_VERSION: 0.17.1
+  NDK_VERSION: r28b
+  NDK_DIR: /opt/android-ndk
+  # Same install-and-assert pair as build-cli.yml's bun_version input; this pin
+  # is the tag's packageManager (bun@1.4.4 at cli-rs-v0.1.0-preview.4).
+  BUN_VERSION: 1.4.4
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7
+
+      - name: Free runner disk
+        # Rust + NDK + OpenTUI sources + a cold cargo build need far more than
+        # the runner's stock images leave free.
+        run: |
+          df -h / /tmp
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL /usr/local/share/boost \
+            /usr/share/swift /opt/microsoft
+          sudo docker image prune --all --force 2>/dev/null || true
+          df -h / /tmp
+
+      - name: Install host deps
+        run: sudo apt-get update && sudo apt-get install -y wget unzip xz-utils
+
+      - name: Install Rust Android target
+        run: |
+          rustup target add aarch64-linux-android
+          rustc --version
+          cargo --version
+
+      - name: Install Zig
+        # Only used if the vendored libopentui is unavailable and build-vendors.sh
+        # has to build it from source. The spike prefers the vendored .so.
+        run: |
+          cd /tmp || exit 1
+          wget -q "https://ziglang.org/download/${ZIG_VERSION}/zig-x86_64-linux-${ZIG_VERSION}.tar.xz" -O zig.tar.xz
+          tar xf zig.tar.xz
+          echo "/tmp/zig-x86_64-linux-${ZIG_VERSION}" >> "$GITHUB_PATH"
+          "/tmp/zig-x86_64-linux-${ZIG_VERSION}/zig" version
+
+      - name: Install Android NDK
+        run: |
+          if [ ! -d "$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64" ]; then
+            cd /tmp || exit 1
+            wget -q "https://dl.google.com/android/repository/android-ndk-${NDK_VERSION}-linux.zip" -O ndk.zip
+            sudo mkdir -p /opt
+            sudo unzip -q ndk.zip -d /opt/
+            sudo mv "/opt/android-ndk-${NDK_VERSION}" "$NDK_DIR"
+          fi
+          echo "ANDROID_NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
+          ls "$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android29-clang"
+
+      - name: Install Bun
+        run: |
+          curl -fsSL https://bun.sh/install | bash -s "bun-v${BUN_VERSION}"
+          echo "$HOME/.bun/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.bun/bin:$PATH"
+          test "$(bun --version)" = "${BUN_VERSION}"
+
+      - name: Build opencode-native (aarch64-linux-android)
+        env:
+          NATIVE_TAG: ${{ inputs.native_tag }}
+          NATIVE_VERSION_SUFFIX: ${{ inputs.version_suffix }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/build-native.sh
+
+      - name: Show ELF facts
+        run: |
+          file out/native/opencode-native
+          readelf -d out/native/opencode-native
+          readelf --version-info out/native/opencode-native | head -n 40
+          ls -lh out/native out/native/notices
+
+      - name: Upload out/native
+        uses: actions/upload-artifact@v7
+        with:
+          name: opencode-native-android-aarch64
+          path: out/native
+          if-no-files-found: error
