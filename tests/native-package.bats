@@ -14,6 +14,9 @@ have_native_package_deps() {
 
 NATIVE_VERSION=0.1.0-preview.4
 NATIVE_SERVER_VERSION=2.5.0
+# What the deb control field must carry: the first `-` of NATIVE_VERSION
+# replaced by `~` so dpkg sorts the preview below the later stable release.
+DEB_VERSION=0.1.0~preview.4-1
 DEPS_HINT="Termux: pkg install zip xz-utils dpkg unzip; CI: apt install zip xz-utils dpkg unzip"
 
 # Stand-in for the cross-built client: just enough to prove it is executable.
@@ -95,7 +98,9 @@ PKG="$OUT/opencode-native-${NATIVE_VERSION}-1-aarch64.pkg.tar.xz"
 
     run dpkg-deb -f "$DEB" Version
     assert_success
-    assert_contains "$output" "${NATIVE_VERSION}-1"
+    # The control field uses `~` where the client version has its first `-`, so
+    # a preview sorts below the stable release it precedes.
+    [ "$output" = "${DEB_VERSION}" ]
 
     run dpkg-deb -f "$DEB" Architecture
     assert_success
@@ -108,6 +113,23 @@ PKG="$OUT/opencode-native-${NATIVE_VERSION}-1-aarch64.pkg.tar.xz"
     run dpkg-deb -f "$DEB" Installed-Size
     assert_success
     [[ "$output" =~ ^[0-9]+$ ]]
+}
+
+@test "deb Version sorts below the stable release and above the previous preview" {
+    run dpkg-deb -f "$DEB" Version
+    assert_success
+    [ "$output" = "$DEB_VERSION" ]
+
+    # A preview must never outrank the stable release that follows it, or
+    # `pkg upgrade` refuses to leave the preview track. `~` sorts before the
+    # empty string, so 0.1.0~preview.4-1 < 0.1.0-1.
+    run dpkg --compare-versions "$DEB_VERSION" lt "0.1.0-1"
+    assert_success
+    run dpkg --compare-versions "$DEB_VERSION" gt "0.1.0~preview.3-9"
+    assert_success
+    # A newer revision of the same preview still wins.
+    run dpkg --compare-versions "$DEB_VERSION" gt "0.1.0~preview.4-0"
+    assert_success
 }
 
 @test "deb payload has the wrapper, binary, library and doc files" {
@@ -203,7 +225,7 @@ PKG="$OUT/opencode-native-${NATIVE_VERSION}-1-aarch64.pkg.tar.xz"
 
     run dpkg-deb -f "$deb" Version
     assert_success
-    assert_contains "$output" "${NATIVE_VERSION}-2"
+    [ "$output" = "${DEB_VERSION%-1}-2" ]
 
     run tar -xOf "$pkg" .PKGINFO
     assert_success

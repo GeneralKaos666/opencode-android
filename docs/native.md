@@ -48,8 +48,9 @@ The package installs:
 
 - `$PREFIX/bin/opencode-native` — the wrapper.
 - `$PREFIX/libexec/opencode-native/opencode-native.bin` — the Rust TUI.
-- `$PREFIX/libexec/opencode-native/libopentui.so` — the OpenTUI 0.9.15
-  shared library.
+- `$PREFIX/libexec/opencode-native/libopentui.so` — the OpenTUI shared
+  library (the version the fetched client pins — 0.9.15 today; see
+  [The OpenTUI pin](#the-opentui-pin)).
 - Licences and third-party notices under
   `$PREFIX/share/doc/opencode-native/`.
 
@@ -76,8 +77,13 @@ opencode --version
 
 The wrapper does three things before it starts the binary:
 
-- It puts the directory holding `opencode-native.bin` first on
-  `LD_LIBRARY_PATH`, so the dynamic linker finds `libopentui.so`.
+- It puts `$PREFIX/lib` first on `LD_LIBRARY_PATH`, then the directory holding
+  `opencode-native.bin`. The first entry is required by the Rust server it
+  launches (`@parcel/watcher-android-arm64` and `librust_pty`'s
+  `libc++_shared.so`, dlopened through bun:ffi); the second holds
+  `libopentui.so`. Neither library can resolve without its directory, and
+  dropping `$PREFIX/lib` costs the PTY, recursive watches and the first shell
+  command.
 - It resolves the server into `OPENCODE_TS_BIN`, unless the caller already
   set it.
 - It sets `OPENCODE_DISABLE_FFF=1`, because the native `fff` file finder
@@ -171,7 +177,7 @@ checkout.
 | `NATIVE_SERVER_VERSION` | Pin the `opencode` server version the package depends on. It wins over the release body and the npm fallback. |
 | `NATIVE_ALLOW_NPM_FALLBACK=1` | Opt in to the newest stable `@opencode/cli` npm dist-tag when the release body cannot be parsed. Off by default. |
 | `NATIVE_VERSION_SUFFIX` | Package revision recorded by `build-native.sh` in `out/native/build-info.env`. |
-| `VERSION_SUFFIX` / `SUFFIX` | Deb and pacman revision used by `package-native.sh`; a positive integer. `make` defaults `SUFFIX` to 1. Keep it equal to `NATIVE_VERSION_SUFFIX` when reproducing CI. |
+| `VERSION_SUFFIX` / `SUFFIX` | Deb and pacman revision used by `package-native.sh`; a positive integer. `make` defaults `SUFFIX` to 1. Keep it equal to `NATIVE_VERSION_SUFFIX` when reproducing CI. The deb control field writes the client version with `~` for its first `-` (`0.1.0~preview.4-1`); the file name keeps the `-`. |
 | `OPENTUI_VERSION` | Package step only: the `out/opentui-<version>` directory to package. The build reads the version from the fetched tree. |
 | `NATIVE_DRY_RUN=1` | Print the resolved commands and run nothing. |
 | `NATIVE_SKIP_FETCH=1` | Reuse `work/native-src` after `--verify-only`. |
@@ -212,6 +218,15 @@ upstream tag does not replace an existing pin. Delete the file or pass
 the deb revision. `build-native.sh` records it in
 `out/native/build-info.env`; `package-native.sh` takes the actual revision
 from `VERSION_SUFFIX`.
+
+The deb control field encodes the client version with `~` in place of its
+first `-`, so `0.1.0-preview.4` at revision 1 becomes `Version:
+0.1.0~preview.4-1`. Debian orders `~` before the empty string, so that
+preview sorts below the stable `0.1.0-1` that follows it; `pkg upgrade` then
+moves from the preview to the stable release instead of refusing it. The deb
+file name and the release tag keep the plain `-`
+(`opencode-native_0.1.0-preview.4-1_aarch64.deb`,
+`native-v0.1.0-preview.4-android-r1`).
 
 ### The OpenTUI pin
 

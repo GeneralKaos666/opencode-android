@@ -108,21 +108,24 @@ SH_BIN="${HOST_SH#\#!}"
     assert_contains "$output" "TSBIN=$prefix/libexec/opencode/opencode.bin"
 }
 
-@test "the wrapper prepends its libexec dir to LD_LIBRARY_PATH" {
+@test "the wrapper prepends \$PREFIX/lib and its libexec dir to LD_LIBRARY_PATH" {
     local prefix="$BATS_FILE_TMPDIR/prefix-lib"
     rm -rf "$prefix"
     mkdir -p "$prefix/libexec/opencode" "$prefix/libexec/opencode-native"
     write_reporting_bin "$prefix/libexec/opencode-native/opencode-native.bin"
     write_server_stub "$prefix/libexec/opencode/opencode.bin"
 
+    # $PREFIX/lib carries libc++_shared.so for the server's natives (watchman
+    # watcher, librust_pty); the libexec dir carries libopentui.so. Both are
+    # required, and $PREFIX/lib must come first.
     run env -u OPENCODE_TS_BIN -u LD_LIBRARY_PATH PREFIX="$prefix" \
         sh "$WRAPPER" alpha beta
     assert_success
-    assert_contains "$output" "LIB=$prefix/libexec/opencode-native"
+    assert_contains "$output" "LIB=$prefix/lib:$prefix/libexec/opencode-native"
     assert_contains "$output" "ARGS=alpha beta"
 }
 
-@test "the wrapper appends an existing LD_LIBRARY_PATH after its libexec dir" {
+@test "the wrapper appends an existing LD_LIBRARY_PATH after both of its dirs" {
     local prefix="$BATS_FILE_TMPDIR/prefix-lib-keep"
     rm -rf "$prefix"
     mkdir -p "$prefix/libexec/opencode" "$prefix/libexec/opencode-native"
@@ -135,7 +138,7 @@ SH_BIN="${HOST_SH#\#!}"
     run env -u OPENCODE_TS_BIN -u LD_LIBRARY_PATH PREFIX="$prefix" "$SH_BIN" -c \
         'LD_LIBRARY_PATH=/keep/after; export LD_LIBRARY_PATH; exec sh "$1"' _ "$WRAPPER"
     assert_success
-    assert_contains "$output" "LIB=$prefix/libexec/opencode-native:/keep/after"
+    assert_contains "$output" "LIB=$prefix/lib:$prefix/libexec/opencode-native:/keep/after"
 }
 
 @test "the wrapper keeps a caller-provided OPENCODE_TS_BIN" {
@@ -210,7 +213,7 @@ SH_BIN="${HOST_SH#\#!}"
         sh "$prefix/bin/opencode-native"
     assert_success
     assert_not_contains "$output" "FLAT-WON"
-    assert_contains "$output" "LIB=$prefix/libexec/opencode-native"
+    assert_contains "$output" "LIB=$prefix/lib:$prefix/libexec/opencode-native"
 }
 
 @test "the flat zip wrapper uses the .bin and library next to it" {
@@ -225,7 +228,7 @@ SH_BIN="${HOST_SH#\#!}"
     run env -u OPENCODE_TS_BIN -u LD_LIBRARY_PATH PREFIX="$prefix" \
         sh "$flat/opencode-native" --version
     assert_success
-    assert_contains "$output" "LIB=$flat"
+    assert_contains "$output" "LIB=$prefix/lib:$flat"
     assert_contains "$output" "ARGS=--version"
 }
 

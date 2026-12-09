@@ -82,10 +82,12 @@ if [ -z "$BIN" ]; then
     echo "opencode-native: error: could not find opencode-native.bin" >&2
     exit 127
 fi
-# The crate's rpath does not propagate to the binary, so libopentui.so must be
-# on LD_LIBRARY_PATH. Prepend the directory that holds the resolved binary and
-# keep any caller value after it.
-LD_LIBRARY_PATH="$LIB_DIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+# Two libraries need to be on LD_LIBRARY_PATH: libopentui.so sits next to the
+# resolved binary (the crate's rpath does not propagate), and the Rust server's
+# natives (@parcel/watcher-android-arm64, librust_pty's libc++_shared.so,
+# dlopened by bun:ffi) need $PREFIX/lib, exactly like scripts/package.sh. Order:
+# $PREFIX/lib first, then the binary's directory, then any caller value.
+LD_LIBRARY_PATH="$PREFIX/lib${LIB_DIR:+:$LIB_DIR}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 export LD_LIBRARY_PATH
 # The server ships as opencode.bin inside the `opencode` package. When that
 # package is absent, fall back to an `opencode` already on PATH (e.g. an
@@ -145,6 +147,11 @@ find "$DOC" -type d -exec chmod 755 {} +
 find "$DOC" -type f -exec chmod 644 {} +
 
 DEB="$OUT/opencode-native_${NATIVE_VERSION}-${VERSION_SUFFIX}_aarch64.deb"
+# dpkg compares a `-` suffix as a packaging revision, so 0.1.0-preview.4-1 would
+# sort *above* a later stable 0.1.0-1 and `pkg upgrade` would never take it.
+# A `~` sorts before the empty string: 0.1.0~preview.4-1 < 0.1.0-1. Only the
+# control field changes; the deb file name and the release tag keep `-`.
+DEB_VERSION="${NATIVE_VERSION/-/\~}-${VERSION_SUFFIX}"
 DEBDIR="$WORK/native-deb"
 rm -rf "$DEBDIR"
 mkdir -p "$DEBDIR/DEBIAN"
@@ -161,7 +168,7 @@ fi
 INSTALLED_SIZE=$(du -sk "$DEBDIR/data" | cut -f1)
 cat > "$DEBDIR/DEBIAN/control" <<DEOF
 Package: opencode-native
-Version: ${NATIVE_VERSION}-${VERSION_SUFFIX}
+Version: ${DEB_VERSION}
 Architecture: aarch64
 Maintainer: GeneralKaos666 <xkiller1177@gmail.com>
 Installed-Size: ${INSTALLED_SIZE}
