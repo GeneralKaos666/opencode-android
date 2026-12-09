@@ -41,23 +41,35 @@ index bf12560..f4a0943 100644
  
  // Must match fnv1a64 in packages/core/scripts/native-abi-rust.ts.
 diff --git a/packages/cli-rs/vendor/opentui/src/pty/unix.rs b/packages/cli-rs/vendor/opentui/src/pty/unix.rs
-index e380553..b96c75a 100644
+index e380553..490f0ce 100644
 --- a/packages/cli-rs/vendor/opentui/src/pty/unix.rs
 +++ b/packages/cli-rs/vendor/opentui/src/pty/unix.rs
-@@ -82,8 +82,11 @@ pub(super) fn spawn(
+@@ -82,8 +82,23 @@ pub(super) fn spawn(
              // kernels lack close_range; nothing else depends on it.
              #[cfg(target_os = "linux")]
              libc::syscall(libc::SYS_close_range, 3u32, u32::MAX, libc::CLOSE_RANGE_CLOEXEC);
-+            // Android has SYS_close_range, but its libc crate lacks CLOSE_RANGE_CLOEXEC (1 << 2).
++            // Android has SYS_close_range, but older kernels reject it (ENOSYS/EINVAL) and libc
++            // lacks CLOSE_RANGE_CLOEXEC (1 << 2); mark each descriptor when the call fails.
 +            #[cfg(target_os = "android")]
-+            libc::syscall(libc::SYS_close_range, 3u32, u32::MAX, 1u32 << 2);
++            {
++                let closed = libc::syscall(libc::SYS_close_range, 3u32, u32::MAX, 1u32 << 2);
++                if closed < 0 {
++                    let mut limit: libc::rlimit = std::mem::zeroed();
++                    if libc::getrlimit(libc::RLIMIT_NOFILE, &mut limit) == 0 {
++                        let max = limit.rlim_cur.min(65536) as libc::c_int;
++                        for fd in 3..max {
++                            libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC);
++                        }
++                    }
++                }
++            }
              // macOS has no close_range: mark each descriptor the process may have.
 -            #[cfg(not(target_os = "linux"))]
 +            #[cfg(all(not(target_os = "linux"), not(target_os = "android")))]
              for fd in 3..libc::getdtablesize() {
                  libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC);
              }
-@@ -266,7 +269,7 @@ fn open_pty(cols: u16, rows: u16) -> io::Result<(OwnedFd, OwnedFd)> {
+@@ -266,7 +281,7 @@ fn open_pty(cols: u16, rows: u16) -> io::Result<(OwnedFd, OwnedFd)> {
  /// The device path of the terminal a pseudo-terminal master controls, as a C string.
  fn slave_path(master: RawFd) -> io::Result<[libc::c_char; 128]> {
      let mut name = [0 as libc::c_char; 128];

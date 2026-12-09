@@ -130,11 +130,6 @@ resolve_tree_toolchain() {
     printf '%s\n' "$name"
 }
 
-toolchain_installed() {
-    rustup toolchain list |
-        awk -v name="$1" '$1 == name { found = 1 } END { exit !found }'
-}
-
 # The header FNV-1a 64 and the linux-arm64 zip sha256 for the pin, from the
 # release table upstream keeps as the control for the unattested zips.
 release_row() {

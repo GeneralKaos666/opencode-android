@@ -42,6 +42,11 @@ EOF
 # The crate's build script, cut down to the TARGETS table the patch edits.
 write_sys_build_rs() {
     mkdir -p "$1"
+    cat > "$1/Cargo.toml" <<'EOF'
+[package]
+name = "opentui-sys"
+version = "0.9.15"
+EOF
     {
         printf 'use std::env;\n\n'
         printf 'const TARGETS: &[(&str, &str, &str, &str)] = &[\n'
@@ -284,6 +289,8 @@ run_fetch() {
         "$cli/vendor/opentui/src/pty/unix.rs"
     grep -B1 'for fd in 3..libc::getdtablesize()' "$cli/vendor/opentui/src/pty/unix.rs" |
         grep -q 'all(not(target_os = "linux"), not(target_os = "android"))'
+    grep -qF 'libc::getrlimit(libc::RLIMIT_NOFILE, &mut limit)' \
+        "$cli/vendor/opentui/src/pty/unix.rs"
 
     # Both path overrides lose their registry source, so --locked accepts them;
     # the other records stay as Cargo wrote them.
@@ -342,6 +349,61 @@ run_fetch() {
         bash "$REPO_ROOT/scripts/fetch-native.sh" --verify-only
     assert_failure
     assert_contains "$output" "missing"
+}
+
+@test "fetch-native --verify-only rejects a commented-out path override" {
+    make_upstream "$FIXTURES"
+    run_fetch
+    assert_success
+    local cli="$WORK/native-src/packages/cli-rs"
+    sed -i 's|^opentui = { path = "vendor/opentui" }$|# opentui = { path = "vendor/opentui" }|' \
+        "$cli/Cargo.toml"
+
+    run env WORK="$WORK" WORKSPACE="$WORK" \
+        bash "$REPO_ROOT/scripts/fetch-native.sh" --verify-only
+    assert_failure
+    assert_contains "$output" 'no uncommented opentui = { path = "vendor/opentui" }'
+}
+
+@test "fetch-native --verify-only rejects a path override outside [patch.crates-io]" {
+    make_upstream "$FIXTURES"
+    run_fetch
+    assert_success
+    local cli="$WORK/native-src/packages/cli-rs"
+    sed -i '/^opentui = { path = "vendor\/opentui" }$/d' "$cli/Cargo.toml"
+    printf 'opentui = { path = "vendor/opentui" }\n' >> "$cli/Cargo.toml"
+
+    run env WORK="$WORK" WORKSPACE="$WORK" \
+        bash "$REPO_ROOT/scripts/fetch-native.sh" --verify-only
+    assert_failure
+    assert_contains "$output" 'no uncommented opentui = { path = "vendor/opentui" }'
+}
+
+@test "fetch-native --verify-only names a stale vendored crate version" {
+    make_upstream "$FIXTURES"
+    run_fetch
+    assert_success
+    local cli="$WORK/native-src/packages/cli-rs"
+    sed -i 's/^version = "0.9.15"$/version = "0.9.14"/' "$cli/vendor/opentui/Cargo.toml"
+
+    run env WORK="$WORK" WORKSPACE="$WORK" \
+        bash "$REPO_ROOT/scripts/fetch-native.sh" --verify-only
+    assert_failure
+    assert_contains "$output" "vendor/opentui is version 0.9.14 but Cargo.lock pins 0.9.15"
+}
+
+@test "fetch-native --verify-only rejects a reverted raise gate" {
+    make_upstream "$FIXTURES"
+    run_fetch
+    assert_success
+    local cli="$WORK/native-src/packages/cli-rs"
+    sed -i 's/^    #\[cfg(any(target_os = "linux", target_os = "android"))\]$/    #[cfg(target_os = "linux")]/' \
+        "$cli/vendor/opentui/src/term/unix.rs"
+
+    run env WORK="$WORK" WORKSPACE="$WORK" \
+        bash "$REPO_ROOT/scripts/fetch-native.sh" --verify-only
+    assert_failure
+    assert_contains "$output" "gates raise(SIGTSTP) to Linux only"
 }
 
 @test "a previous run's env file pins the tag without resolving upstream" {

@@ -95,44 +95,83 @@ targets_block() {
     awk '/^const TARGETS:/ { sys = 1 } sys { print } sys && /^\];/ { exit }' "$1"
 }
 
+# The body of [patch.crates-io], so an override outside it (or commented out)
+# does not pass for the real thing.
+patch_block() {
+    awk '
+        /^\[patch\.crates-io\]$/ { inside = 1; next }
+        inside && /^\[/ { exit }
+        inside { print }
+    ' "$1"
+}
+
+# The line above a needle must be its cfg gate: presence alone let a reverted
+# gate pass --verify-only.
+cfg_near() {
+    local context
+    context="$(grep -B"$4" -F "$2" "$1")" || return 1
+    grep -qF "$3" <<< "$context"
+}
+
+cfg_before() {
+    cfg_near "$1" "$2" "$3" 1
+}
+
 verify_tree() {
-    local cli="$SRC/packages/cli-rs" build lock targets entry crate
+    local cli="$SRC/packages/cli-rs" build lock targets entry crate version vendor_version
+    local patches term pty
     build="$cli/vendor/opentui-sys/build.rs"
     lock="$cli/Cargo.lock"
+    term="$cli/vendor/opentui/src/term/unix.rs"
+    pty="$cli/vendor/opentui/src/pty/unix.rs"
     [ -f "$cli/Cargo.toml" ] || die "missing $cli/Cargo.toml (no fetched tree?)"
+    patches="$(patch_block "$cli/Cargo.toml")"
     [ -f "$lock" ] || die "missing $lock"
     for crate in opentui opentui-sys; do
         [ -d "$cli/vendor/$crate" ] || die "missing $cli/vendor/$crate (staged crate)"
+        [ -f "$cli/vendor/$crate/Cargo.toml" ] || die "missing $cli/vendor/$crate/Cargo.toml"
     done
     [ -f "$build" ] || die "missing $build (staged crate)"
-    [ -f "$cli/vendor/opentui/src/term/unix.rs" ] || die "missing vendored opentui term/unix.rs"
-    [ -f "$cli/vendor/opentui/src/pty/unix.rs" ] || die "missing vendored opentui pty/unix.rs"
+    [ -f "$term" ] || die "missing vendored opentui term/unix.rs"
+    [ -f "$pty" ] || die "missing vendored opentui pty/unix.rs"
     grep -q 'default-features = false, features = \["tokio", "tree-sitter"\]' "$cli/Cargo.toml" ||
         die "Cargo.toml still enables opentui's static feature"
     for crate in opentui opentui-sys; do
-        grep -qF "$crate = { path = \"vendor/$crate\" }" "$cli/Cargo.toml" ||
-            die "Cargo.toml has no $crate path override"
+        grep -qxF "$crate = { path = \"vendor/$crate\" }" <<< "$patches" ||
+            die "Cargo.toml [patch.crates-io] has no uncommented $crate = { path = \"vendor/$crate\" }"
     done
     targets="$(targets_block "$build")"
     grep -qF '("aarch64-linux-android", "aarch64-linux-android", "libopentui.so", "android-arm64"),' \
         <<< "$targets" ||
         die "vendored opentui-sys TARGETS has no aarch64-linux-android row"
-    grep -qF 'use libc::__errno as errno_location;' "$cli/vendor/opentui/src/term/unix.rs" ||
+    cfg_before "$term" 'use libc::__errno as errno_location;' '#[cfg(target_os = "android")]' ||
         die "vendored opentui term/unix.rs has no Android errno binding"
-    grep -qF 'any(target_os = "linux", target_os = "android")' \
-        "$cli/vendor/opentui/src/pty/unix.rs" ||
-        die "vendored opentui pty/unix.rs has no Android close_range/ptsname_r branch"
-    grep -qF '1u32 << 2' "$cli/vendor/opentui/src/pty/unix.rs" ||
-        die "vendored opentui pty/unix.rs has no Android close_range flags"
-    grep -qF 'all(not(target_os = "linux"), not(target_os = "android"))' \
-        "$cli/vendor/opentui/src/pty/unix.rs" ||
+    cfg_before "$term" 'libc::raise(libc::SIGTSTP)' \
+        '#[cfg(any(target_os = "linux", target_os = "android"))]' ||
+        die "vendored opentui term/unix.rs still gates raise(SIGTSTP) to Linux only"
+    cfg_near "$pty" 'let closed = libc::syscall(libc::SYS_close_range, 3u32, u32::MAX, 1u32 << 2)' \
+        '#[cfg(target_os = "android")]' 2 ||
+        die "vendored opentui pty/unix.rs has no Android close_range call"
+    grep -qF 'libc::getrlimit(libc::RLIMIT_NOFILE, &mut limit)' "$pty" ||
+        die "vendored opentui pty/unix.rs has no close_range fallback limit"
+    cfg_before "$pty" 'for fd in 3..libc::getdtablesize()' \
+        '#[cfg(all(not(target_os = "linux"), not(target_os = "android")))]' ||
         die "vendored opentui pty/unix.rs still uses getdtablesize on Android"
+    cfg_before "$pty" 'libc::ptsname_r(master, name.as_mut_ptr(), name.len())' \
+        '#[cfg(any(target_os = "linux", target_os = "android"))]' ||
+        die "vendored opentui pty/unix.rs still gates ptsname_r to Linux only"
     for crate in opentui opentui-sys; do
         entry="$(lock_block "$crate" "$lock")"
         [ -n "$entry" ] || die "Cargo.lock has no $crate entry"
         if grep -qE '^(source|checksum) = ' <<< "$entry"; then
             die "$crate lock entry still names the registry"
         fi
+        version="$(sed -n 's/^version = "\(.*\)"$/\1/p' <<< "$entry")"
+        version="${version%%$'\n'*}"
+        vendor_version="$(sed -n 's/^version = "\(.*\)"$/\1/p' "$cli/vendor/$crate/Cargo.toml")"
+        vendor_version="${vendor_version%%$'\n'*}"
+        [ "$vendor_version" = "$version" ] ||
+            die "vendor/$crate is version $vendor_version but Cargo.lock pins $version"
     done
 }
 
