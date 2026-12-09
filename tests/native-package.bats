@@ -14,6 +14,7 @@ have_native_package_deps() {
 
 NATIVE_VERSION=0.1.0-preview.4
 NATIVE_SERVER_VERSION=2.5.0
+DEPS_HINT="Termux: pkg install zip xz-utils dpkg unzip; CI: apt install zip xz-utils dpkg unzip"
 
 # Stand-in for the cross-built client: just enough to prove it is executable.
 write_native_stub() {
@@ -36,16 +37,23 @@ write_native_inputs() {
 }
 
 # Build the real artifacts once per bats file. $1 = scratch dir (use
-# $BATS_FILE_TMPDIR); output lands in "$1/out". $2 = revision (default 1).
+# $BATS_FILE_TMPDIR); output lands in "$1/out". $2 = revision (default 1);
+# $3 = umask to set before calling the script (empty keeps the caller's);
+# $4/$5 = NATIVE_VERSION / NATIVE_SERVER_VERSION (default the suite values).
 build_native_artifacts() {
-    local base="$1" suffix="${2:-1}"
+    local base="$1" suffix="${2:-1}" mask="${3:-}"
+    local version="${4:-$NATIVE_VERSION}" server="${5:-$NATIVE_SERVER_VERSION}"
+    local rc=0
     write_native_inputs "$base"
-    if ! env WORK="$base/work" OUT="$base/out" \
-            NATIVE_VERSION="$NATIVE_VERSION" \
-            NATIVE_SERVER_VERSION="$NATIVE_SERVER_VERSION" \
+    (
+        [ -z "$mask" ] || umask "$mask"
+        env WORK="$base/work" OUT="$base/out" \
+            NATIVE_VERSION="$version" \
+            NATIVE_SERVER_VERSION="$server" \
             VERSION_SUFFIX="$suffix" \
-            bash "$REPO_ROOT/scripts/package-native.sh" \
-            > "$base/package-native.log" 2>&1; then
+            bash "$REPO_ROOT/scripts/package-native.sh"
+    ) > "$base/package-native.log" 2>&1 || rc=$?
+    if [ "$rc" -ne 0 ]; then
         echo "package-native.sh failed:" >&2
         cat "$base/package-native.log" >&2
         return 1
@@ -59,7 +67,7 @@ setup_file() {
 }
 
 setup() {
-    have_native_package_deps || skip "package test deps missing — Termux: pkg install zip xz-utils; CI: apt install zip xz-utils"
+    have_native_package_deps || skip "package test deps missing — $DEPS_HINT"
     [ -f "$BATS_FILE_TMPDIR/built" ] || {
         echo "artifacts were not built (package-native.sh failed in setup_file)"
         return 1
@@ -118,6 +126,34 @@ PKG="$OUT/opencode-native-${NATIVE_VERSION}-1-aarch64.pkg.tar.xz"
     assert_executable "$usr/libexec/opencode-native/opencode-native.bin"
 }
 
+@test "deb directory and doc modes are 0755/0644 even under umask 077" {
+    build_native_artifacts "$BATS_FILE_TMPDIR/modes" 1 077
+    local deb="$BATS_FILE_TMPDIR/modes/out/opencode-native_${NATIVE_VERSION}-1_aarch64.deb"
+    assert_file_exists "$deb"
+
+    run dpkg-deb -c "$deb"
+    assert_success
+
+    local usr="./data/data/com.termux/files/usr"
+    local path mode
+    for path in "$usr/bin/" "$usr/libexec/opencode-native/" \
+        "$usr/share/doc/opencode-native/" "$usr/share/doc/opencode-native/notices/"; do
+        mode="$(printf '%s\n' "$output" | awk -v p="$path" '$NF == p { print $1 }')"
+        [ "$mode" = "drwxr-xr-x" ] || {
+            echo "expected 0755 for $path, got: $mode"
+            return 1
+        }
+    done
+    for path in "$usr/share/doc/opencode-native/LICENSE" \
+        "$usr/share/doc/opencode-native/notices/NOTICE.txt"; do
+        mode="$(printf '%s\n' "$output" | awk -v p="$path" '$NF == p { print $1 }')"
+        [ "$mode" = "-rw-r--r--" ] || {
+            echo "expected 0644 for $path, got: $mode"
+            return 1
+        }
+    done
+}
+
 @test "shipped wrapper is valid POSIX sh and points at the server and library" {
     local wrapper="$BATS_FILE_TMPDIR/out/opencode-native-wrapper"
     run sh -n "$wrapper"
@@ -129,7 +165,33 @@ PKG="$OUT/opencode-native-${NATIVE_VERSION}-1-aarch64.pkg.tar.xz"
     assert_contains "$body" "libexec/opencode-native"
     assert_contains "$body" "OPENCODE_TS_BIN"
     assert_contains "$body" "OPENCODE_DISABLE_FFF=1"
+    assert_contains "$body" '$DIR/../libexec/opencode-native/opencode-native.bin'
+    assert_contains "$body" '$DIR/opencode-native.bin'
     assert_not_contains "$body" "LD_PRELOAD"
+}
+
+@test "versions flow through artifact names and package metadata" {
+    build_native_artifacts "$BATS_FILE_TMPDIR/versions" 1 "" 9.9.9 9.8.7
+    local out="$BATS_FILE_TMPDIR/versions/out"
+    local deb="$out/opencode-native_9.9.9-1_aarch64.deb"
+    local pkg="$out/opencode-native-9.9.9-1-aarch64.pkg.tar.xz"
+
+    assert_file_exists "$out/opencode-native-9.9.9-android-aarch64.zip"
+    assert_file_exists "$deb"
+    assert_file_exists "$pkg"
+
+    run dpkg-deb -f "$deb" Version
+    assert_success
+    [ "$output" = "9.9.9-1" ]
+
+    run dpkg-deb -f "$deb" Depends
+    assert_success
+    [ "$output" = "opencode (>= 9.8.7), bun" ]
+
+    run tar -xOf "$pkg" .PKGINFO
+    assert_success
+    assert_contains "$output" "pkgver = 9.9.9-1"
+    assert_contains "$output" "depend = opencode>=9.8.7"
 }
 
 @test "VERSION_SUFFIX=2 produces -2 revisions in deb and pacman names" {

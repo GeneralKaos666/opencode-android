@@ -13,6 +13,10 @@
 # The binary links libopentui.so dynamically, so the wrapper must put the
 # library on LD_LIBRARY_PATH; the crate's rpath link arg does not propagate.
 set -euo pipefail
+# Every created path (deb payload dirs, docs) must be 0755/0644 regardless of
+# the caller's umask; a device shell with umask 077 otherwise ships drwx------
+# directories and -rw------- doc files inside the package.
+umask 022
 
 case "${BASH_SOURCE[0]}" in
     */*) SELF_DIR="${BASH_SOURCE[0]%/*}" ;;
@@ -58,31 +62,42 @@ set -eu
 SELF="$(readlink -f "$0" 2>/dev/null || echo "$0")"
 DIR="$(CDPATH= cd -- "$(dirname "$SELF")" && pwd)"
 export PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
-LIBEXEC="$PREFIX/libexec/opencode-native"
-BIN="$LIBEXEC/opencode-native.bin"
-LIB_DIR="$LIBEXEC"
-# Flat zip layout: wrapper, binary and library share one directory.
-if [ -x "$DIR/opencode-native.bin" ]; then
-    BIN="$DIR/opencode-native.bin"
-    LIB_DIR="$DIR"
+# Resolve the real binary like scripts/package.sh does: installed layout first
+# ($PREFIX/bin/opencode-native -> ../libexec), then the flat zip layout, then an
+# unusual wrapper location under $PREFIX.
+BIN=""
+LIB_DIR=""
+for candidate in \
+    "$DIR/../libexec/opencode-native/opencode-native.bin" \
+    "$DIR/opencode-native.bin" \
+    "$PREFIX/libexec/opencode-native/opencode-native.bin"
+do
+    if [ -x "$candidate" ]; then
+        BIN="$candidate"
+        LIB_DIR="$(CDPATH= cd -- "$(dirname "$candidate")" && pwd)"
+        break
+    fi
+done
+if [ -z "$BIN" ]; then
+    echo "opencode-native: error: could not find opencode-native.bin" >&2
+    exit 127
 fi
 # The crate's rpath does not propagate to the binary, so libopentui.so must be
-# on LD_LIBRARY_PATH. Prepend the package's own directory and keep any caller
-# value after it.
+# on LD_LIBRARY_PATH. Prepend the directory that holds the resolved binary and
+# keep any caller value after it.
 LD_LIBRARY_PATH="$LIB_DIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 export LD_LIBRARY_PATH
 # The server ships as opencode.bin inside the `opencode` package. When that
 # package is absent, fall back to an `opencode` already on PATH (e.g. an
-# upstream install). An existing libexec/opencode directory wins even if its
-# binary is not executable yet, so a partially installed server never silently
-# switches the client to an unrelated one.
+# upstream install); fail like the package.sh wrapper when neither exists.
 if [ -z "${OPENCODE_TS_BIN:-}" ]; then
-    if [ -d "$PREFIX/libexec/opencode" ] || [ -x "$PREFIX/libexec/opencode/opencode.bin" ]; then
+    if [ -x "$PREFIX/libexec/opencode/opencode.bin" ]; then
         OPENCODE_TS_BIN="$PREFIX/libexec/opencode/opencode.bin"
+    elif command -v opencode >/dev/null 2>&1; then
+        OPENCODE_TS_BIN="$(command -v opencode)"
     else
-        OPENCODE_TS_BIN="$(command -v opencode 2>/dev/null || true)"
-        [ -n "$OPENCODE_TS_BIN" ] ||
-            OPENCODE_TS_BIN="$PREFIX/libexec/opencode/opencode.bin"
+        echo "opencode-native: error: could not find opencode.bin" >&2
+        exit 127
     fi
 fi
 export OPENCODE_TS_BIN
@@ -90,10 +105,6 @@ export OPENCODE_TS_BIN
 # it off and use the ripgrep fallback (same UX, less RAM).
 export OPENCODE_DISABLE_FFF=1
 
-if [ ! -x "$BIN" ]; then
-    echo "opencode-native: error: could not find opencode-native.bin" >&2
-    exit 127
-fi
 exec "$BIN" "$@"
 WEOF
 chmod 755 "$OUT/opencode-native-wrapper"
@@ -129,13 +140,16 @@ cp -f "$STAGE/LICENSE" "$DOC/"
 if [ -d "$NOTICES" ]; then
     cp -a "$NOTICES" "$DOC/notices"
 fi
+# Normalise doc modes even when the notice tree came from a umask-077 build.
+find "$DOC" -type d -exec chmod 755 {} +
+find "$DOC" -type f -exec chmod 644 {} +
 
 DEB="$OUT/opencode-native_${NATIVE_VERSION}-${VERSION_SUFFIX}_aarch64.deb"
 DEBDIR="$WORK/native-deb"
 rm -rf "$DEBDIR"
 mkdir -p "$DEBDIR/DEBIAN"
-# dpkg requires the control dir 0755-0775; with a umask-077 shell (typical
-# on-device) mkdir would make it 0700 and dpkg-deb would reject the package.
+# dpkg requires the control dir 0755-0775; umask 022 above makes this 0755,
+# and the explicit chmod keeps the package valid under an inherited umask.
 chmod 755 "$DEBDIR/DEBIAN"
 # Hard links are denied on-device (Android blocks link() in app data), so fall
 # back to a real copy when packaging locally on Termux instead of CI. A failed
