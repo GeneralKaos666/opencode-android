@@ -1,0 +1,235 @@
+name: build-opencode-native
+
+# Reusable native client build, called by build-daily.yml after it resolves
+# the cli-rs tag, the server version that client bundles and the release
+# state. Publishing `opencode-native` (the Rust TUI from upstream
+# packages/cli-rs) for Termux/Android-arm64.
+on:
+  workflow_call:
+    inputs:
+      native_tag:
+        description: 'Upstream cli-rs tag (cli-rs-v<version>)'
+        required: true
+        type: string
+      native_version:
+        description: 'Package version, the tag without the cli-rs-v prefix'
+        required: true
+        type: string
+      server_version:
+        description: 'opencode server version the client bundles (deb Depends floor)'
+        required: true
+        type: string
+      version_suffix:
+        description: 'Package revision (-rN in the release tag, -N in the deb)'
+        required: true
+        type: string
+      release_tag:
+        description: 'Release tag resolved by build-daily.yml'
+        required: true
+        type: string
+      force:
+        description: 'Delete an existing release for the same tag before building'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  actions: write # dispatch apt-repo.yml after Create release
+
+env:
+  ZIG_VERSION: 0.17.1
+  NDK_VERSION: r28b
+  NDK_DIR: /opt/android-ndk
+  # Same install-and-assert pair as build-cli.yml's bun_version input; this pin
+  # is the tag's packageManager (bun@1.4.4 at cli-rs-v0.1.0-preview.4). The
+  # tree's `bun run script/notices.ts` runs under it.
+  BUN_VERSION: 1.4.4
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      NATIVE_TAG: ${{ inputs.native_tag }}
+      NATIVE_VERSION: ${{ inputs.native_version }}
+      NATIVE_SERVER_VERSION: ${{ inputs.server_version }}
+      NATIVE_VERSION_SUFFIX: ${{ inputs.version_suffix }}
+      RELEASE_TAG: ${{ inputs.release_tag }}
+    steps:
+      - name: Checkout repo
+        # Sparse: the build needs the scripts, the link patch, the vendor
+        # manifest and LICENSE (packaged under /usr/share/doc); nothing else
+        # from this repository, because the sources are fetched at the tag.
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            scripts
+            patches
+            vendor
+            Makefile
+            LICENSE
+          sparse-checkout-cone-mode: false
+
+      - name: Reset existing release (manual force rebuild)
+        if: inputs.force
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete "$RELEASE_TAG" --yes --cleanup-tag
+          echo "deleted release $RELEASE_TAG"
+
+      - name: Install host deps
+        # zip/dpkg-dev/xz-utils package the deb, zip and pacman archive.
+        run: sudo apt-get update && sudo apt-get install -y wget unzip xz-utils dpkg-dev zip
+
+      - name: Free runner disk (early)
+        # Rust + NDK + the fetched OpenTUI sources + a cold cargo build need
+        # far more than the runner's stock images leave free.
+        run: |
+          df -h / /tmp
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL /usr/local/share/boost \
+            /usr/share/swift /opt/microsoft
+          sudo docker image prune --all --force 2>/dev/null || true
+          df -h / /tmp
+
+      - name: Install Rust (rustup)
+        # The fetched packages/cli-rs pins its own channel in
+        # rust-toolchain.toml; build-native.sh installs that toolchain and adds
+        # the Android target to it. Adding the target to the runner's default
+        # channel here would leave the pinned toolchain without std.
+        run: |
+          rustup --version
+          rustc --version
+          cargo --version
+
+      - name: Install Zig
+        # Only used if the vendored libopentui is unavailable and
+        # build-vendors.sh has to build it from source. The build prefers the
+        # vendored .so.
+        run: |
+          cd /tmp || exit 1
+          wget -q "https://ziglang.org/download/${ZIG_VERSION}/zig-x86_64-linux-${ZIG_VERSION}.tar.xz" -O zig.tar.xz
+          tar xf zig.tar.xz
+          echo "/tmp/zig-x86_64-linux-${ZIG_VERSION}" >> "$GITHUB_PATH"
+          "/tmp/zig-x86_64-linux-${ZIG_VERSION}/zig" version
+
+      - name: Install Android NDK
+        run: |
+          if [ ! -d "$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64" ]; then
+            cd /tmp || exit 1
+            wget -q "https://dl.google.com/android/repository/android-ndk-${NDK_VERSION}-linux.zip" -O ndk.zip
+            sudo mkdir -p /opt
+            sudo unzip -q ndk.zip -d /opt/
+            sudo mv "/opt/android-ndk-${NDK_VERSION}" "$NDK_DIR"
+          fi
+          echo "ANDROID_NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
+          ls "$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android29-clang"
+
+      - name: Install Bun
+        run: |
+          curl -fsSL https://bun.sh/install | bash -s "bun-v${BUN_VERSION}"
+          echo "$HOME/.bun/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.bun/bin:$PATH"
+          test "$(bun --version)" = "${BUN_VERSION}"
+
+      - name: Build opencode-native (aarch64-linux-android)
+        # Fetches the cli-rs tree at NATIVE_TAG, stages libopentui.so and
+        # opentui.h from the vendors release, runs the notices generator and
+        # the cargo build, and records the resolved pins in
+        # out/native/build-info.env for the package step.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/build-native.sh
+
+      - name: ELF gate
+        # The build script gates the binary; this re-checks the artifacts the
+        # packages actually ship, so a later stage cannot silently swap them.
+        run: |
+          file out/native/opencode-native
+          bash scripts/check-elf.sh --arch aarch64 --no-glibc --no-musl \
+            out/native/opencode-native
+          bash scripts/check-elf.sh --arch aarch64 --no-glibc --no-musl \
+            out/opentui-*/libopentui.so
+          DYNAMIC="$(readelf -d out/native/opencode-native)"
+          printf '%s\n' "$DYNAMIC"
+          grep -q 'NEEDED.*libopentui\.so' <<< "$DYNAMIC" ||
+            { echo "opencode-native does not NEED libopentui.so" >&2; exit 1; }
+          VERSIONS="$(readelf --version-info out/native/opencode-native)"
+          if grep -q 'GLIBC_' <<< "$DYNAMIC$VERSIONS"; then
+            echo "opencode-native references glibc symbols" >&2
+            exit 1
+          fi
+
+      - name: Free disk (fetched tree and cargo target)
+        # The packaging stages the 384 MB binary three times (zip, deb pool,
+        # pacman tree); the fetched tree and its cargo target/ are GBs and are
+        # not needed past this point. out/native and out/opentui-<pin>/ stay.
+        run: |
+          df -h / /tmp
+          rm -rf work/native-src work/opentui-native-v*.zip \
+            ~/.bun/install/cache ~/.cache/zig /tmp/zig.tar.xz /tmp/ndk.zip
+          df -h / /tmp
+
+      - name: Package (zip, deb, pacman)
+        # build-native.sh wrote the resolved pins after the tree was ready;
+        # packaging must use those values, never a second resolution, and the
+        # deb version must match the release tag resolved in build-daily.yml.
+        env:
+          INPUT_NATIVE_TAG: ${{ inputs.native_tag }}
+          INPUT_NATIVE_VERSION: ${{ inputs.native_version }}
+          INPUT_SERVER_VERSION: ${{ inputs.server_version }}
+          INPUT_SUFFIX: ${{ inputs.version_suffix }}
+        run: |
+          set -a
+          . out/native/build-info.env
+          set +a
+          [ "$NATIVE_TAG" = "$INPUT_NATIVE_TAG" ] ||
+            { echo "built tree is $NATIVE_TAG, not $INPUT_NATIVE_TAG" >&2; exit 1; }
+          [ "$NATIVE_VERSION" = "$INPUT_NATIVE_VERSION" ] ||
+            { echo "built version is $NATIVE_VERSION, not $INPUT_NATIVE_VERSION" >&2; exit 1; }
+          [ "$NATIVE_SERVER_VERSION" = "$INPUT_SERVER_VERSION" ] ||
+            { echo "bundled server is $NATIVE_SERVER_VERSION, not $INPUT_SERVER_VERSION" >&2; exit 1; }
+          [ "$NATIVE_VERSION_SUFFIX" = "$INPUT_SUFFIX" ] ||
+            { echo "built suffix is $NATIVE_VERSION_SUFFIX, not $INPUT_SUFFIX" >&2; exit 1; }
+          EXPECTED_RELEASE_TAG="native-v${NATIVE_VERSION}-android-r${NATIVE_VERSION_SUFFIX}"
+          [ "$RELEASE_TAG" = "$EXPECTED_RELEASE_TAG" ] ||
+            { echo "release tag is $RELEASE_TAG, not $EXPECTED_RELEASE_TAG" >&2; exit 1; }
+          VERSION_SUFFIX="$NATIVE_VERSION_SUFFIX" bash scripts/package-native.sh
+          (cd out && ls -lh ./*.zip ./*.deb ./*.pkg.tar.xz SHA256SUMS)
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ inputs.release_tag }}
+          path: |
+            out/*.zip
+            out/*.deb
+            out/*.pkg.tar.xz
+            out/SHA256SUMS
+          if-no-files-found: error
+
+      - name: Create release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ inputs.release_tag }}
+          name: OpenCode Native ${{ inputs.native_version }} for Termux (rev ${{ inputs.version_suffix }})
+          # Never steal the "latest" badge from the CLI release.
+          make_latest: false
+          body: |
+            Pure Android/aarch64 build of upstream OpenCode's Rust client (`packages/cli-rs`) `${{ inputs.native_tag }}`, package revision `${{ inputs.version_suffix }}`.
+            Bundles server version `${{ inputs.server_version }}`; installs as `opencode-native` and depends on `opencode` (>= `${{ inputs.server_version }}`) plus `bun`.
+            Built from https://github.com/anomalyco/opencode (see `docs/native.md`).
+          files: |
+            out/*.zip
+            out/*.deb
+            out/*.pkg.tar.xz
+            out/SHA256SUMS
+
+      - name: Trigger APT repo publish
+        # Releases created with GITHUB_TOKEN never fire downstream
+        # `release: published` events, so publish the repo explicitly.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run apt-repo.yml --ref master -f tag="$RELEASE_TAG"

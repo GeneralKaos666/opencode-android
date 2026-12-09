@@ -192,9 +192,9 @@ rm -f  "$PREFIX/share/doc/opencode/LICENSE"
 the `opencode` server, uses the same provider login, and links the Android
 OpenTUI 0.9.15 shared library.
 
-**Not published yet:** the CI Android build is red and no `opencode-native`
-deb exists. The install command below is for when it ships; see the
-[verification status](docs/native.md#verification-status).
+**Not published yet:** no `opencode-native` release exists, so no deb is on
+the APT repository yet. The install command below is for when it ships; see
+the [verification status](docs/native.md#verification-status).
 
 ```sh
 pkg install opencode-native

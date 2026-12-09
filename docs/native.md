@@ -26,8 +26,8 @@ The two packages own different paths. Installing or removing
 
 ## Install
 
-**Not published yet:** the CI Android build is red and no
-`opencode-native` deb exists. The commands below are for when it ships; see
+**Not published yet:** no `opencode-native` release exists, so no deb is on
+the APT repository yet. The commands below are for when it ships; see
 [Verification status](#verification-status).
 
 Set up the repository with the installer, then install the native package:
@@ -396,17 +396,22 @@ As of 2026-12-09:
   and patch order, the patched tree, the wrapper, and deb/zip/pacman
   metadata and layout. The test workflow is
   [`.github/workflows/tests.yml`](../.github/workflows/tests.yml).
-- **Not verified:** the CI Android cross-build has not produced a green
-  binary yet. The current spike fails while compiling upstream `opentui`
-  0.9.15 for Android (`libc::getdtablesize` and `errno_location`).
-  [Tracking issue #12](https://github.com/GeneralKaos666/opencode-android/issues/12)
-  covers the red build; Task 7 round 4 addresses it. Until that build
-  succeeds there is no CI-built `opencode-native` binary or package to
-  install. No live TUI session with a packaged deb on a device has been
-  recorded either. TUI rendering, a completed prompt, the `/plugin` host and
-  installation from the signed APT repository are still open checks. Do not
-  describe the package as build-verified or device-verified until the build
-  is green and the checklist below is run and its result is added here.
+- **Cross-build verified:** the Android/aarch64 cross-build passed in spike run
+  48412459733: `out/native/opencode-native` links `libopentui.so` (`NEEDED`,
+  dynamic), carries no glibc or musl symbol versions, and passes
+  `scripts/check-elf.sh`. That spike workflow is deleted; the reusable
+  [`.github/workflows/build-native.yml`](../.github/workflows/build-native.yml)
+  now runs the same build, packaging and release steps from
+  [`build-daily.yml`](../.github/workflows/build-daily.yml).
+- **Not published yet:** no `opencode-native` release exists, so nothing is on
+  the APT repository and there is no CI-built package to install. No live TUI
+  session with a packaged deb on a device has been recorded either. TUI
+  rendering, a completed prompt, the `/plugin` host and installation from the
+  signed APT repository are still open checks. [Tracking issue
+  #12](https://github.com/GeneralKaos666/opencode-android/issues/12) covered
+  the cross-build failure that the spike resolved. Do not describe the package
+  as release-verified or device-verified until a release exists and the
+  checklist below is run and its result is added here.
 
 Manual on-device checklist:
 
