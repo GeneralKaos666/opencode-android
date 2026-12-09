@@ -257,19 +257,20 @@ if [ "$DRY_RUN" = 1 ]; then
         # Display only: parse the file, so a dry run never invokes rustup (which
         # may auto-install the toolchain) and needs no network.
         TOOLCHAIN="$(sed -n 's/^channel = "\(.*\)"/\1/p' "$CLI/rust-toolchain.toml")"
-        [ -n "$TOOLCHAIN" ] || TOOLCHAIN="<unreadable rust-toolchain.toml>"
+        [ -n "$TOOLCHAIN" ] || TOOLCHAIN=TREE_TOOLCHAIN
         echo "    toolchain: $TOOLCHAIN (from $CLI/rust-toolchain.toml)"
     else
-        TOOLCHAIN="<resolved from the fetched tree's rust-toolchain.toml>"
-        echo "    toolchain: $TOOLCHAIN"
+        TOOLCHAIN=TREE_TOOLCHAIN
+        echo "    toolchain: $TOOLCHAIN (resolved from the fetched tree's rust-toolchain.toml)"
     fi
     printf '  export CC_aarch64_linux_android=%q\n' "$CC"
     printf '  export CXX_aarch64_linux_android=%q\n' "${CC}++"
     printf '  export AR_aarch64_linux_android=%q\n' "$NDK_BIN/llvm-ar"
     printf '  export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=%q\n' "$CC"
     printf '  export OPENTUI_LIB_DIR=%q\n' "$OPENTUI_DIR"
-    printf '  rustup toolchain install %s --profile minimal --component rustfmt --component clippy --component rust-src  # if missing\n' \
-        "$TOOLCHAIN"
+    printf '  (cd %q && rustup toolchain install)  # reads rust-toolchain.toml (resolved: %s)\n' \
+        "$CLI" "$TOOLCHAIN"
+    printf '  rustup show active-toolchain  # in %q\n' "$CLI"
     printf '  rustup target add --toolchain %s %s\n' "$TOOLCHAIN" "$TARGET"
     echo "==> resolved commands"
 fi
@@ -329,15 +330,16 @@ else
 fi
 
 if [ "$DRY_RUN" != 1 ]; then
+    # Install first: `rustup toolchain install` with no channel reads
+    # rust-toolchain.toml (channel and components). On newer rustup, running
+    # `show active-toolchain` before the toolchain exists can fail instead of
+    # resolving it, which made an "install if missing" branch unreachable.
+    echo "==> rust toolchain (from $CLI/rust-toolchain.toml)"
+    run_in "$CLI" "rustup toolchain install" rustup toolchain install
     TOOLCHAIN="$(resolve_tree_toolchain)"
-    echo "==> rust toolchain $TOOLCHAIN (from $CLI/rust-toolchain.toml)"
-    # rustup installs toolchains on demand, but the Android std is per
-    # toolchain: adding it to the default channel leaves this one without it
-    # (the CI failure this fixes).
-    if ! toolchain_installed "$TOOLCHAIN"; then
-        run rustup toolchain install "$TOOLCHAIN" --profile minimal \
-            --component rustfmt --component clippy --component rust-src
-    fi
+    echo "    $TOOLCHAIN"
+    # The Android std is per toolchain: adding it to the default channel leaves
+    # the pinned one without std (the CI failure this fixes).
     run rustup target add --toolchain "$TOOLCHAIN" "$TARGET"
     LIBDIR="$(cd "$CLI" && rustc --print target-libdir --target "$TARGET")" ||
         die "toolchain $TOOLCHAIN cannot resolve target-libdir for $TARGET"

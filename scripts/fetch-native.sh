@@ -14,22 +14,25 @@
 #     libopentui.so (via OPENTUI_LIB_DIR) and exports DEP_OPENTUI_LIB_DIR
 #     instead of copying libopentui.a;
 #   * adds the aarch64-linux-android row that opentui-sys 0.9.15's build script
-#     lacks, and points `[patch.crates-io]` at that vendored copy.
-# The script then drops the registry source and checksum from opentui-sys'
-# Cargo.lock entry, because a path override carries neither and
+#     lacks;
+#   * teaches opentui 0.9.15 its Android libc spellings (`__errno`, the
+#     close_range syscall, `ptsname_r`) where it assumed Linux;
+#   * points `[patch.crates-io]` at both vendored copies.
+# The script then drops the registry source and checksum from the Cargo.lock
+# entries for both crates, because a path override carries neither and
 # `cargo build --locked` rejects a lock that still names the registry.
 #
 # The feature switch is global, not per target: the fetched tree now needs a
 # shared OpenTUI library for every target, not just Android. CI only builds
 # aarch64-linux-android.
 #
-# The patch edits the crate, so the script stages it first: the crate version
-# and its sha256 come from the checkout's Cargo.lock, never from a hardcoded
-# pin; both are validated before they reach a path or a URL. A stale patch is
-# fatal and names itself. `git apply --3way` cannot succeed here, because the
-# crate-internal pre-image (vendor/opentui-sys/build.rs) has no blob in the
+# The patch edits the crates, so the script stages them first: each crate's
+# version and sha256 come from the checkout's Cargo.lock, never from a
+# hardcoded pin; both are validated before they reach a path or a URL. A stale
+# patch is fatal and names itself. `git apply --3way` cannot succeed for the
+# crate-internal pre-images (vendor/opentui*/...), which have no blob in the
 # checkout's object database; the `patch --fuzz=3` path is the expected
-# escalation when upstream moves the table.
+# escalation when upstream moves the files.
 #
 # Env: WORKSPACE (repo root), WORK (default $WORKSPACE/work),
 #      NATIVE_TAG, NATIVE_SERVER_VERSION (see scripts/native-source.sh),
@@ -37,8 +40,9 @@
 #
 # --verify-only checks an existing $WORK/native-src without fetching, cloning or
 # patching: exit 0 only when the tree carries the dynamic-link patch (feature
-# switch, path override, Android TARGETS row) and the rewritten lock. The build
-# script uses it to reject a stale tree before cargo sees an unrelated error.
+# switch, path overrides, Android TARGETS row and opentui libc hunks) and the
+# rewritten lock. The build script uses it to reject a stale tree before cargo
+# sees an unrelated error.
 set -euo pipefail
 
 case "${BASH_SOURCE[0]}" in
@@ -80,7 +84,11 @@ done
 # The effect checks live here so --verify-only and a completed fetch agree on
 # what "patched" means. Each message names the missing piece.
 lock_block() {
-    awk '/^name = "opentui-sys"$/ { sys = 1 } sys { print } sys && /^$/ { exit }' "$1"
+    awk -v name="$1" '
+        $0 == "name = \"" name "\"" { found = 1 }
+        found { print }
+        found && /^$/ { exit }
+    ' "$2"
 }
 
 targets_block() {
@@ -88,26 +96,44 @@ targets_block() {
 }
 
 verify_tree() {
-    local cli="$SRC/packages/cli-rs" build lock targets lock_entry
+    local cli="$SRC/packages/cli-rs" build lock targets entry crate
     build="$cli/vendor/opentui-sys/build.rs"
     lock="$cli/Cargo.lock"
     [ -f "$cli/Cargo.toml" ] || die "missing $cli/Cargo.toml (no fetched tree?)"
-    [ -d "$cli/vendor/opentui-sys" ] || die "missing $cli/vendor/opentui-sys (staged crate)"
-    [ -f "$build" ] || die "missing $build (staged crate)"
     [ -f "$lock" ] || die "missing $lock"
+    for crate in opentui opentui-sys; do
+        [ -d "$cli/vendor/$crate" ] || die "missing $cli/vendor/$crate (staged crate)"
+    done
+    [ -f "$build" ] || die "missing $build (staged crate)"
+    [ -f "$cli/vendor/opentui/src/term/unix.rs" ] || die "missing vendored opentui term/unix.rs"
+    [ -f "$cli/vendor/opentui/src/pty/unix.rs" ] || die "missing vendored opentui pty/unix.rs"
     grep -q 'default-features = false, features = \["tokio", "tree-sitter"\]' "$cli/Cargo.toml" ||
         die "Cargo.toml still enables opentui's static feature"
-    grep -qF 'opentui-sys = { path = "vendor/opentui-sys" }' "$cli/Cargo.toml" ||
-        die "Cargo.toml has no opentui-sys path override"
+    for crate in opentui opentui-sys; do
+        grep -qF "$crate = { path = \"vendor/$crate\" }" "$cli/Cargo.toml" ||
+            die "Cargo.toml has no $crate path override"
+    done
     targets="$(targets_block "$build")"
     grep -qF '("aarch64-linux-android", "aarch64-linux-android", "libopentui.so", "android-arm64"),' \
         <<< "$targets" ||
         die "vendored opentui-sys TARGETS has no aarch64-linux-android row"
-    lock_entry="$(lock_block "$lock")"
-    [ -n "$lock_entry" ] || die "Cargo.lock has no opentui-sys entry"
-    if grep -qE '^(source|checksum) = ' <<< "$lock_entry"; then
-        die "opentui-sys lock entry still names the registry"
-    fi
+    grep -qF 'use libc::__errno as errno_location;' "$cli/vendor/opentui/src/term/unix.rs" ||
+        die "vendored opentui term/unix.rs has no Android errno binding"
+    grep -qF 'any(target_os = "linux", target_os = "android")' \
+        "$cli/vendor/opentui/src/pty/unix.rs" ||
+        die "vendored opentui pty/unix.rs has no Android close_range/ptsname_r branch"
+    grep -qF '1u32 << 2' "$cli/vendor/opentui/src/pty/unix.rs" ||
+        die "vendored opentui pty/unix.rs has no Android close_range flags"
+    grep -qF 'all(not(target_os = "linux"), not(target_os = "android"))' \
+        "$cli/vendor/opentui/src/pty/unix.rs" ||
+        die "vendored opentui pty/unix.rs still uses getdtablesize on Android"
+    for crate in opentui opentui-sys; do
+        entry="$(lock_block "$crate" "$lock")"
+        [ -n "$entry" ] || die "Cargo.lock has no $crate entry"
+        if grep -qE '^(source|checksum) = ' <<< "$entry"; then
+            die "$crate lock entry still names the registry"
+        fi
+    done
 }
 
 if [ "$VERIFY_ONLY" = 1 ]; then
@@ -167,67 +193,68 @@ on_exit() {
 }
 trap on_exit EXIT
 
-# opentui-sys' version and checksum as the checkout pins them. Paragraph mode
+# A crate's version and checksum as the checkout pins them. Paragraph mode
 # splits Cargo.lock on blank lines, so each record is one package block.
-sys_record() {
-    awk '
+crate_record() {
+    awk -v want="$1" '
         BEGIN { RS = "" }
         {
             name = ""; version = ""; checksum = ""
             n = split($0, line, "\n")
             for (i = 1; i <= n; i++) {
-                if (line[i] == "name = \"opentui-sys\"") name = "opentui-sys"
+                if (line[i] == "name = \"" want "\"") name = want
                 else if (line[i] ~ /^version = "/) version = line[i]
                 else if (line[i] ~ /^checksum = "/) checksum = line[i]
             }
             if (name != "") { print version; print checksum; exit }
         }
-    ' "$1"
+    ' "$2"
 }
 
-stage_opentui_sys() {
-    local lock="$SRC/packages/cli-rs/Cargo.lock" record ver sha crate part dir
+stage_crate() {
+    local name="$1" lock="$SRC/packages/cli-rs/Cargo.lock" record ver sha crate part dir
     [ -f "$lock" ] || die "no Cargo.lock at $lock (is $NATIVE_TAG a cli-rs tag?)"
-    record="$(sys_record "$lock")"
+    record="$(crate_record "$name" "$lock")"
     ver="$(printf '%s\n' "$record" | sed -n '1s/^version = "\(.*\)"$/\1/p')"
     sha="$(printf '%s\n' "$record" | sed -n '2s/^checksum = "\(.*\)"$/\1/p')"
-    [ -n "$ver" ] || die "no opentui-sys version in $lock"
+    [ -n "$ver" ] || die "no $name version in $lock"
     # A missing checksum means the lock was already patched or edited; the reset
     # above should make that impossible.
-    [ -n "$sha" ] || die "no opentui-sys checksum in $lock (dirty Cargo.lock?)"
+    [ -n "$sha" ] || die "no $name checksum in $lock (dirty Cargo.lock?)"
     # The tag is upstream data: never let it shape a path, a URL or `mv -f`.
     [[ "$ver" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.+-]+)?$ ]] ||
-        die "invalid opentui-sys version in $lock: $ver"
+        die "invalid $name version in $lock: $ver"
     [[ "$sha" =~ ^[0-9a-f]{64}$ ]] ||
-        die "invalid opentui-sys checksum in $lock: $sha"
+        die "invalid $name checksum in $lock: $sha"
 
-    crate="$WORK/opentui-sys-${ver}.crate"
+    crate="$WORK/$name-${ver}.crate"
     if [ ! -f "$crate" ] || ! printf '%s  %s\n' "$sha" "$crate" | sha256sum -c - >/dev/null 2>&1; then
-        echo "==> stage opentui-sys $ver"
+        echo "==> stage $name $ver"
         part="$crate.part"
         rm -f "$part"
         # Bounded timeouts: a stalled peer must fail, not hang the fetch.
         if ! curl -fsSL --connect-timeout 10 --max-time 300 --retry 2 --retry-delay 2 \
-            "$CRATE_BASE_URL/crates/opentui-sys/opentui-sys-${ver}.crate" -o "$part"; then
+            "$CRATE_BASE_URL/crates/$name/$name-${ver}.crate" -o "$part"; then
             rm -f "$part"
-            die "cannot download opentui-sys $ver from $CRATE_BASE_URL"
+            die "cannot download $name $ver from $CRATE_BASE_URL"
         fi
         if ! printf '%s  %s\n' "$sha" "$part" | sha256sum -c - >/dev/null 2>&1; then
             rm -f "$part"
-            die "opentui-sys $ver does not match the checksum in $lock"
+            die "$name $ver does not match the checksum in $lock"
         fi
         mv -f "$part" "$crate"
     fi
 
-    # The patch edits this crate's build script, so it must be present and
-    # untracked (the checkout's own tree is untouched by the vendored copy).
-    dir="$SRC/packages/cli-rs/vendor/opentui-sys"
+    # The patch edits these crates, so they must be present and untracked (the
+    # checkout's own tree is untouched by the vendored copies).
+    dir="$SRC/packages/cli-rs/vendor/$name"
     rm -rf "$dir"
     mkdir -p "$dir"
     tar -xzf "$crate" -C "$dir" --strip-components=1
 }
 
-stage_opentui_sys
+stage_crate opentui
+stage_crate opentui-sys
 
 # Cargo records a path override without a registry source or checksum. Without
 # this the lock still names the registry and `cargo build --locked` refuses to
@@ -236,11 +263,11 @@ stage_opentui_sys
 drop_lock_source() {
     local lock="$1" tmp="$1.tmp"
     awk '
-        /^\[\[package\]\]$/ { sys = 0; print; next }
-        /^name = "opentui-sys"$/ { sys = 1; print; next }
-        sys && /^source = / { next }
-        sys && /^checksum = / { next }
-        { if (sys && $0 == "") sys = 0; print }
+        /^\[\[package\]\]$/ { drop = 0; print; next }
+        /^name = "opentui"$/ || /^name = "opentui-sys"$/ { drop = 1; print; next }
+        drop && /^source = / { next }
+        drop && /^checksum = / { next }
+        { if (drop && $0 == "") drop = 0; print }
     ' "$lock" > "$tmp"
     mv -f "$tmp" "$lock"
 }

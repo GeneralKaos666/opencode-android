@@ -1,22 +1,24 @@
 diff --git a/packages/cli-rs/Cargo.toml b/packages/cli-rs/Cargo.toml
-index 9834a65..1210b69 100644
+index 9834a65..2a16035 100644
 --- a/packages/cli-rs/Cargo.toml
 +++ b/packages/cli-rs/Cargo.toml
-@@ -22,6 +22,13 @@ todo = "warn"
+@@ -22,6 +22,15 @@ todo = "warn"
  # Every `unsafe` block states the invariant that makes it sound in a `// SAFETY:` comment.
  undocumented_unsafe_blocks = "deny"
  
 +[patch.crates-io]
 +# Android links OpenTUI's shared library: its NDK build ships libopentui.so
 +# only, so the static feature is off. opentui-sys 0.9.15 knows no Android
-+# target, hence the vendored copy; scripts/fetch-native.sh stages it and drops
-+# the registry source from the lock entry.
++# target, and opentui 0.9.15 assumes Linux for errno, close_range and
++# ptsname_r; scripts/fetch-native.sh stages both crates and drops their
++# registry source from the lock entries.
++opentui = { path = "vendor/opentui" }
 +opentui-sys = { path = "vendor/opentui-sys" }
 +
  [workspace.dependencies]
  opencode-acp = { path = "crates/acp" }
  opencode-api = { path = "crates/api" }
-@@ -44,7 +51,7 @@ opencode-util = { path = "crates/util" }
+@@ -44,7 +53,7 @@ opencode-util = { path = "crates/util" }
  
  # OpenTUI's Rust crates (`packages/rust` of anomalyco/opentui), pinned exactly to a release on crates.io. The crate
  # has no native library: script/opentui-native.ts installs the release's, checked against its table; see README.md.
@@ -26,7 +28,7 @@ index 9834a65..1210b69 100644
  # Expected third-party crates, declared once so steps rarely edit manifests. A crate takes one with
  # `name.workspace = true` and adds features with `features = [...]`.
 diff --git a/packages/cli-rs/vendor/opentui-sys/build.rs b/packages/cli-rs/vendor/opentui-sys/build.rs
-index bf12560..43b9c22 100644
+index bf12560..f4a0943 100644
 --- a/packages/cli-rs/vendor/opentui-sys/build.rs
 +++ b/packages/cli-rs/vendor/opentui-sys/build.rs
 @@ -13,6 +13,8 @@ const TARGETS: &[(&str, &str, &str, &str)] = &[
@@ -38,3 +40,51 @@ index bf12560..43b9c22 100644
  ];
  
  // Must match fnv1a64 in packages/core/scripts/native-abi-rust.ts.
+diff --git a/packages/cli-rs/vendor/opentui/src/pty/unix.rs b/packages/cli-rs/vendor/opentui/src/pty/unix.rs
+index e380553..b96c75a 100644
+--- a/packages/cli-rs/vendor/opentui/src/pty/unix.rs
++++ b/packages/cli-rs/vendor/opentui/src/pty/unix.rs
+@@ -82,8 +82,11 @@ pub(super) fn spawn(
+             // kernels lack close_range; nothing else depends on it.
+             #[cfg(target_os = "linux")]
+             libc::syscall(libc::SYS_close_range, 3u32, u32::MAX, libc::CLOSE_RANGE_CLOEXEC);
++            // Android has SYS_close_range, but its libc crate lacks CLOSE_RANGE_CLOEXEC (1 << 2).
++            #[cfg(target_os = "android")]
++            libc::syscall(libc::SYS_close_range, 3u32, u32::MAX, 1u32 << 2);
+             // macOS has no close_range: mark each descriptor the process may have.
+-            #[cfg(not(target_os = "linux"))]
++            #[cfg(all(not(target_os = "linux"), not(target_os = "android")))]
+             for fd in 3..libc::getdtablesize() {
+                 libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC);
+             }
+@@ -266,7 +269,7 @@ fn open_pty(cols: u16, rows: u16) -> io::Result<(OwnedFd, OwnedFd)> {
+ /// The device path of the terminal a pseudo-terminal master controls, as a C string.
+ fn slave_path(master: RawFd) -> io::Result<[libc::c_char; 128]> {
+     let mut name = [0 as libc::c_char; 128];
+-    #[cfg(target_os = "linux")]
++    #[cfg(any(target_os = "linux", target_os = "android"))]
+     match unsafe { libc::ptsname_r(master, name.as_mut_ptr(), name.len()) } {
+         0 => {}
+         error => return Err(io::Error::from_raw_os_error(error)),
+diff --git a/packages/cli-rs/vendor/opentui/src/term/unix.rs b/packages/cli-rs/vendor/opentui/src/term/unix.rs
+index bada846..d83b7a3 100644
+--- a/packages/cli-rs/vendor/opentui/src/term/unix.rs
++++ b/packages/cli-rs/vendor/opentui/src/term/unix.rs
+@@ -4,6 +4,8 @@
+ use super::{CapturePipe, Ready, Signal};
+ #[cfg(target_os = "linux")]
+ use libc::__errno_location as errno_location;
++#[cfg(target_os = "android")]
++use libc::__errno as errno_location;
+ #[cfg(target_os = "macos")]
+ use libc::__error as errno_location;
+ use std::io;
+@@ -416,7 +418,7 @@ pub fn stop_process() -> io::Result<()> {
+     unsafe { libc::sigemptyset(&mut tstp) };
+     unsafe { libc::sigaddset(&mut tstp, libc::SIGTSTP) };
+     unsafe { libc::pthread_sigmask(libc::SIG_BLOCK, &tstp, std::ptr::null_mut()) };
+-    #[cfg(target_os = "linux")]
++    #[cfg(any(target_os = "linux", target_os = "android"))]
+     let _ = unsafe { libc::raise(libc::SIGTSTP) };
+     let sent = check(unsafe { libc::kill(0, libc::SIGTSTP) });
+     unsafe { libc::pthread_sigmask(libc::SIG_UNBLOCK, &tstp, std::ptr::null_mut()) };

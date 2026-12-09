@@ -61,6 +61,75 @@ write_sys_build_rs() {
     } > "$1/build.rs"
 }
 
+# The opentui files the patch edits, cut down to the lines its context anchors
+# on. Enough to prove the hunks land, without vendoring the whole crate in tests.
+write_opentui_src() {
+    mkdir -p "$1/src/term" "$1/src/pty"
+    cat > "$1/Cargo.toml" <<'EOF'
+[package]
+name = "opentui"
+version = "0.9.15"
+[dependencies]
+opentui-sys = "0.9.15"
+EOF
+    cat > "$1/src/term/unix.rs" <<'EOF'
+//! The Unix backend.
+use super::{CapturePipe, Ready, Signal};
+#[cfg(target_os = "linux")]
+use libc::__errno_location as errno_location;
+#[cfg(target_os = "macos")]
+use libc::__error as errno_location;
+use std::io;
+
+pub fn stop_process() -> io::Result<()> {
+    let mut tstp: libc::sigset_t = unsafe { std::mem::zeroed() };
+    unsafe { libc::sigemptyset(&mut tstp) };
+    unsafe { libc::sigaddset(&mut tstp, libc::SIGTSTP) };
+    unsafe { libc::pthread_sigmask(libc::SIG_BLOCK, &tstp, std::ptr::null_mut()) };
+    #[cfg(target_os = "linux")]
+    let _ = unsafe { libc::raise(libc::SIGTSTP) };
+    let sent = check(unsafe { libc::kill(0, libc::SIGTSTP) });
+    unsafe { libc::pthread_sigmask(libc::SIG_UNBLOCK, &tstp, std::ptr::null_mut()) };
+    sent.map(drop)
+}
+EOF
+    cat > "$1/src/pty/unix.rs" <<'EOF'
+use super::*;
+
+pub(super) fn spawn() {
+    unsafe {
+        command.pre_exec(|| {
+            check(libc::setsid())?;
+            // Descriptors other threads opened without close-on-exec stay out of the program. Older Linux
+            // kernels lack close_range; nothing else depends on it.
+            #[cfg(target_os = "linux")]
+            libc::syscall(libc::SYS_close_range, 3u32, u32::MAX, libc::CLOSE_RANGE_CLOEXEC);
+            // macOS has no close_range: mark each descriptor the process may have.
+            #[cfg(not(target_os = "linux"))]
+            for fd in 3..libc::getdtablesize() {
+                libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC);
+            }
+            Ok(())
+        });
+    }
+}
+
+/// The device path of the terminal a pseudo-terminal master controls, as a C string.
+fn slave_path(master: RawFd) -> io::Result<[libc::c_char; 128]> {
+    let mut name = [0 as libc::c_char; 128];
+    #[cfg(target_os = "linux")]
+    match unsafe { libc::ptsname_r(master, name.as_mut_ptr(), name.len()) } {
+        0 => {}
+        error => return Err(io::Error::from_raw_os_error(error)),
+    }
+    // What macOS's ptsname_r does, which the libc crate lacks. The ioctl writes at most 128 bytes.
+    #[cfg(target_os = "macos")]
+    check(unsafe { libc::ioctl(master, libc::TIOCPTYGNAME as _, name.as_mut_ptr()) })?;
+    Ok(name)
+}
+EOF
+}
+
 write_cargo_toml() {
     cat > "$1" <<'EOF'
 [workspace]
@@ -95,7 +164,7 @@ EOF
 }
 
 write_cargo_lock() {
-    local file="$1" sha="$2" mode="${3:-normal}"
+    local file="$1" sys_sha="$2" opentui_sha="$3" mode="${4:-normal}"
     cat > "$file" <<EOF
 version = 4
 
@@ -103,7 +172,7 @@ version = 4
 name = "opentui"
 version = "0.9.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "15258ff77c72ca4744321b7b1279147bbd96b0799fd69f108053c7a22ead3662"
+checksum = "$opentui_sha"
 dependencies = [
  "opentui-sys",
 ]
@@ -114,7 +183,7 @@ version = "0.9.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 EOF
     if [ "$mode" != no-checksum ]; then
-        printf 'checksum = "%s"\n' "$sha" >> "$file"
+        printf 'checksum = "%s"\n' "$sys_sha" >> "$file"
     fi
     cat >> "$file" <<'EOF'
 
@@ -129,11 +198,13 @@ EOF
 # $3 = "no-checksum" to omit the opentui-sys checksum from the lock.
 make_upstream() {
     local base="$1" drift="${2:-no}" lock_mode="${3:-normal}"
-    local tree="$1/tree" pkg="$1/built/opentui-sys-0.9.15"
+    local tree="$1/tree" pkg="$1/built/opentui-sys-0.9.15" opkg="$1/built/opentui-0.9.15"
     local crate="$1/crates/opentui-sys/opentui-sys-0.9.15.crate" sha
+    local ocrate="$1/crates/opentui/opentui-0.9.15.crate" osha
 
-    mkdir -p "$pkg" "$(dirname "$crate")"
+    mkdir -p "$pkg" "$opkg" "$(dirname "$crate")" "$(dirname "$ocrate")"
     write_sys_build_rs "$pkg"
+    write_opentui_src "$opkg"
     # A future crate that moved its target table has nothing for the patch to
     # anchor on; the fetch must stop, not guess.
     if [ "$drift" = drift ]; then
@@ -141,10 +212,12 @@ make_upstream() {
     fi
     tar -czf "$crate" -C "$base/built" opentui-sys-0.9.15
     sha="$(sha256sum "$crate" | awk '{print $1}')"
+    tar -czf "$ocrate" -C "$base/built" opentui-0.9.15
+    osha="$(sha256sum "$ocrate" | awk '{print $1}')"
 
     mkdir -p "$tree/packages/cli-rs"
     write_cargo_toml "$tree/packages/cli-rs/Cargo.toml"
-    write_cargo_lock "$tree/packages/cli-rs/Cargo.lock" "$sha" "$lock_mode"
+    write_cargo_lock "$tree/packages/cli-rs/Cargo.lock" "$sha" "$osha" "$lock_mode"
 
     git -C "$tree" init -q
     git -C "$tree" add -A
@@ -197,20 +270,28 @@ run_fetch() {
     # static is opentui's default, so turning it off needs both switches.
     grep -q 'default-features = false, features = \["tokio", "tree-sitter"\]' "$cli/Cargo.toml"
     ! grep -q '"static", "tokio"' "$cli/Cargo.toml"
+    grep -qF 'opentui = { path = "vendor/opentui" }' "$cli/Cargo.toml"
     grep -qF 'opentui-sys = { path = "vendor/opentui-sys" }' "$cli/Cargo.toml"
     # The row must be the Android one: Android-specific advice values, not the
     # glibc artifact Android cannot load.
     grep -qF '("aarch64-linux-android", "aarch64-linux-android", "libopentui.so", "android-arm64"),' \
         "$cli/vendor/opentui-sys/build.rs"
+    # The opentui crate is staged and its Android libc spellings are patched in.
+    grep -qF 'use libc::__errno as errno_location;' "$cli/vendor/opentui/src/term/unix.rs"
+    grep -qF 'libc::syscall(libc::SYS_close_range, 3u32, u32::MAX, 1u32 << 2);' \
+        "$cli/vendor/opentui/src/pty/unix.rs"
+    grep -qF 'all(not(target_os = "linux"), not(target_os = "android"))' \
+        "$cli/vendor/opentui/src/pty/unix.rs"
+    grep -B1 'for fd in 3..libc::getdtablesize()' "$cli/vendor/opentui/src/pty/unix.rs" |
+        grep -q 'all(not(target_os = "linux"), not(target_os = "android"))'
 
-    # Only opentui-sys loses its registry source: the other records stay as
-    # Cargo wrote them.
-    sed -n '/^name = "opentui"$/,/^$/p' "$cli/Cargo.lock" | grep -q '^source = '
-    sed -n '/^name = "opentui"$/,/^$/p' "$cli/Cargo.lock" | grep -q '^checksum = '
+    # Both path overrides lose their registry source, so --locked accepts them;
+    # the other records stay as Cargo wrote them.
     [ "$(sed -n '/^name = "oxc_allocator"$/,$p' "$cli/Cargo.lock")" = \
         "$(printf 'name = "oxc_allocator"\nversion = "1.0.0"')" ]
-    # A path override carries neither field, so --locked accepts it.
-    ! sed -n '/^name = "opentui-sys"$/,/^$/p' "$cli/Cargo.lock" | grep -qE '^(source|checksum) = '
+    for crate in opentui opentui-sys; do
+        ! sed -n "/^name = \"$crate\"$/,/^\$/p" "$cli/Cargo.lock" | grep -qE '^(source|checksum) = '
+    done
 }
 
 @test "a re-run converges on the same patched tree" {
@@ -218,12 +299,15 @@ run_fetch() {
     run_fetch
     assert_success
     first="$(sha256sum "$WORK/native-src/packages/cli-rs/vendor/opentui-sys/build.rs")"
+    first_term="$(sha256sum "$WORK/native-src/packages/cli-rs/vendor/opentui/src/term/unix.rs")"
 
     run_fetch
     assert_success
     assert_contains "$output" "applied: opentui-dynamic-link.patch"
     second="$(sha256sum "$WORK/native-src/packages/cli-rs/vendor/opentui-sys/build.rs")"
+    second_term="$(sha256sum "$WORK/native-src/packages/cli-rs/vendor/opentui/src/term/unix.rs")"
     [ "$first" = "$second" ]
+    [ "$first_term" = "$second_term" ]
 }
 
 @test "fetch-native --verify-only accepts the patched tree without git or curl" {
@@ -284,6 +368,16 @@ run_fetch() {
     assert_not_contains "$output" "applied: opentui-dynamic-link.patch"
 }
 
+@test "an opentui checksum mismatch stops before patching" {
+    make_upstream "$FIXTURES"
+    printf 'not the published crate\n' > "$FIXTURES/crates/opentui/opentui-0.9.15.crate"
+
+    run_fetch
+    assert_failure
+    assert_contains "$output" "opentui 0.9.15 does not match the checksum"
+    assert_not_contains "$output" "applied: opentui-dynamic-link.patch"
+}
+
 @test "a stale patch is fatal and names itself" {
     make_upstream "$FIXTURES" drift
 
@@ -303,6 +397,7 @@ run_fetch() {
     # and the pin not written for a run that failed.
     [ -z "$(git -C "$WORK/native-src" status --porcelain)" ]
     [ ! -e "$WORK/native-src/packages/cli-rs/vendor/opentui-sys" ]
+    [ ! -e "$WORK/native-src/packages/cli-rs/vendor/opentui" ]
     grep -q '^checksum = ' "$WORK/native-src/packages/cli-rs/Cargo.lock"
     [ ! -e "$WORK/native-source.env" ]
 }
