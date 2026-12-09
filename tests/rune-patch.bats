@@ -7,7 +7,10 @@ load helpers
 PATCH="$REPO_ROOT/patches/rune-android-x11.patch"
 
 @test "marker feature enables X11 and Wayland and is renamed" {
-    grep -F 'android-desktop = ["dep:arboard", "winit/x11", "winit/wayland"]' "$PATCH"
+    grep -F 'android-desktop = [' "$PATCH"
+    grep -F '"dep:arboard"' "$PATCH"
+    grep -F '"winit/x11"' "$PATCH"
+    grep -F '"winit/wayland"' "$PATCH"
     ! grep -F 'android-x11' "$PATCH"
 }
 
@@ -34,4 +37,15 @@ PATCH="$REPO_ROOT/patches/rune-android-x11.patch"
     mkdir -p "$TMP"
     git -C "$REPO_ROOT/work/rune" archive HEAD | tar -x -C "$TMP"
     ( cd "$TMP" && git init -q && git apply --check "$PATCH" )
+}
+
+@test "the patch applies to the pinned Rune rev" {
+    [ "${RUNE_PATCH_NET:-0}" = 1 ] || skip "set RUNE_PATCH_NET=1"
+    tmp="$BATS_TEST_TMPDIR/rune"
+    git init -q "$tmp"
+    git -C "$tmp" remote add origin https://github.com/anomalyco/rune.git
+    git -C "$tmp" fetch -q --depth 50 origin 879c62974410be362adb25257fe7ce8c446e4912
+    git -C "$tmp" checkout -q -f --detach FETCH_HEAD
+    run git -C "$tmp" apply --check "$REPO_ROOT/patches/rune-android-x11.patch"
+    assert_success
 }
