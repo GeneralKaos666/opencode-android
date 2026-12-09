@@ -28,3 +28,4 @@ node_modules/
 # Fetched vendor natives: published on the `vendors` release, never committed
 /vendor/*-android-aarch64*
 /vendor/.*.part
+.worktrees/
