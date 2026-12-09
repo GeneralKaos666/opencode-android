@@ -214,8 +214,9 @@ Build commands, pinning, limitations and troubleshooting are in
 
 The OpenCode desktop GUI now lives in
 [`GeneralKaos666/opencode-rune-android`](https://github.com/GeneralKaos666/opencode-rune-android).
-That repository is private and archival, and no GUI package is published
-from this repository.
+That repository is private and archival. This repository no longer builds or
+publishes the GUI: the APT index stops listing `opencode-rune` at its next
+publish, so update it from the new repository instead.
 
 ## Installer options
 
