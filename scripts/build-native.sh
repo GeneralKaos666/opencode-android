@@ -118,6 +118,23 @@ fetched_opentui_version() {
     printf '%s\n' "$version"
 }
 
+# The fetched packages/cli-rs pins its toolchain in rust-toolchain.toml; cargo
+# and rustc run inside that directory therefore obey that channel, not the
+# rustup default. Resolve it the same way cargo will.
+resolve_tree_toolchain() {
+    local output name
+    output="$(cd "$CLI" && rustup show active-toolchain)" ||
+        die "cannot resolve the toolchain for $CLI (rustup show active-toolchain failed)"
+    name="${output%% *}"
+    [ -n "$name" ] || die "rustup show active-toolchain printed no toolchain for $CLI"
+    printf '%s\n' "$name"
+}
+
+toolchain_installed() {
+    rustup toolchain list |
+        awk -v name="$1" '$1 == name { found = 1 } END { exit !found }'
+}
+
 # The header FNV-1a 64 and the linux-arm64 zip sha256 for the pin, from the
 # release table upstream keeps as the control for the unattested zips.
 release_row() {
@@ -236,12 +253,24 @@ if [ "$DRY_RUN" = 1 ]; then
     else
         echo "    ndk:     $NDK"
     fi
+    if [ -f "$CLI/rust-toolchain.toml" ]; then
+        # Display only: parse the file, so a dry run never invokes rustup (which
+        # may auto-install the toolchain) and needs no network.
+        TOOLCHAIN="$(sed -n 's/^channel = "\(.*\)"/\1/p' "$CLI/rust-toolchain.toml")"
+        [ -n "$TOOLCHAIN" ] || TOOLCHAIN="<unreadable rust-toolchain.toml>"
+        echo "    toolchain: $TOOLCHAIN (from $CLI/rust-toolchain.toml)"
+    else
+        TOOLCHAIN="<resolved from the fetched tree's rust-toolchain.toml>"
+        echo "    toolchain: $TOOLCHAIN"
+    fi
     printf '  export CC_aarch64_linux_android=%q\n' "$CC"
     printf '  export CXX_aarch64_linux_android=%q\n' "${CC}++"
     printf '  export AR_aarch64_linux_android=%q\n' "$NDK_BIN/llvm-ar"
     printf '  export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=%q\n' "$CC"
     printf '  export OPENTUI_LIB_DIR=%q\n' "$OPENTUI_DIR"
-    printf '  rustup target add %s\n' "$TARGET"
+    printf '  rustup toolchain install %s --profile minimal --component rustfmt --component clippy --component rust-src  # if missing\n' \
+        "$TOOLCHAIN"
+    printf '  rustup target add --toolchain %s %s\n' "$TOOLCHAIN" "$TARGET"
     echo "==> resolved commands"
 fi
 
@@ -251,6 +280,7 @@ if [ "$DRY_RUN" != 1 ]; then
 
     require_command rustc "install Rust"
     require_command cargo "install Rust"
+    require_command rustup "install rustup; the fetched tree pins its toolchain"
     require_command bun "install Bun"
     RUST_TARGETS="$(rustc --print target-list)" || die "cannot list Rust targets"
     grep -qx "$TARGET" <<< "$RUST_TARGETS" ||
@@ -276,14 +306,6 @@ if [ "$DRY_RUN" != 1 ]; then
 fi
 [[ "$PROFILE" =~ ^[A-Za-z0-9_-]+$ ]] || die "invalid PROFILE: $PROFILE"
 
-if command_exists rustup; then
-    echo "==> rust target $TARGET"
-    run rustup target add "$TARGET"
-elif [ "$DRY_RUN" != 1 ] &&
-    [ ! -d "$(rustc --print target-libdir --target "$TARGET" 2>/dev/null)" ]; then
-    die "Rust cannot build $TARGET (run 'rustup target add $TARGET')"
-fi
-
 if [ "$DRY_RUN" != 1 ]; then
     mkdir -p "$WORK" "$OUT"
     OUT="$(cd "$OUT" && pwd)"
@@ -304,6 +326,23 @@ if [ "$NATIVE_SKIP_FETCH" = 1 ]; then
 else
     echo "==> fetch native tree"
     run bash "$REPO_ROOT/scripts/fetch-native.sh"
+fi
+
+if [ "$DRY_RUN" != 1 ]; then
+    TOOLCHAIN="$(resolve_tree_toolchain)"
+    echo "==> rust toolchain $TOOLCHAIN (from $CLI/rust-toolchain.toml)"
+    # rustup installs toolchains on demand, but the Android std is per
+    # toolchain: adding it to the default channel leaves this one without it
+    # (the CI failure this fixes).
+    if ! toolchain_installed "$TOOLCHAIN"; then
+        run rustup toolchain install "$TOOLCHAIN" --profile minimal \
+            --component rustfmt --component clippy --component rust-src
+    fi
+    run rustup target add --toolchain "$TOOLCHAIN" "$TARGET"
+    LIBDIR="$(cd "$CLI" && rustc --print target-libdir --target "$TARGET")" ||
+        die "toolchain $TOOLCHAIN cannot resolve target-libdir for $TARGET"
+    [ -d "$LIBDIR" ] ||
+        die "toolchain $TOOLCHAIN has no $TARGET std at $LIBDIR (rustup target add --toolchain $TOOLCHAIN $TARGET)"
 fi
 
 # The fetch script may have resolved a different tag than the caller named; the
