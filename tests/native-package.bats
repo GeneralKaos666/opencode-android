@@ -1,0 +1,223 @@
+# Artifact-shape tests for scripts/package-native.sh: output names, deb/pacman
+# metadata, the Termux payload layout and the wrapper. Builds the real
+# artifacts once per file from stub inputs (no NDK, no upstream checkout, no
+# device).
+
+load helpers
+
+have_native_package_deps() {
+    command -v zip >/dev/null 2>&1 &&
+        command -v dpkg-deb >/dev/null 2>&1 &&
+        command -v xz >/dev/null 2>&1 &&
+        command -v unzip >/dev/null 2>&1
+}
+
+NATIVE_VERSION=0.1.0-preview.4
+NATIVE_SERVER_VERSION=2.5.0
+
+# Stand-in for the cross-built client: just enough to prove it is executable.
+write_native_stub() {
+    mkdir -p "$(dirname "$1")"
+    cat > "$1" <<EOF
+$HOST_SH
+printf 'opencode-native %s\n' "\${1:-9.9.9-test}"
+EOF
+    chmod 755 "$1"
+}
+
+# The inputs scripts/build-native.sh leaves in $OUT.
+write_native_inputs() {
+    local base="$1"
+    write_native_stub "$base/out/native/opencode-native"
+    mkdir -p "$base/out/opentui-0.9.15" "$base/out/native/notices"
+    printf '#!/bin/sh\nexit 0\n' > "$base/out/opentui-0.9.15/libopentui.so"
+    chmod 755 "$base/out/opentui-0.9.15/libopentui.so"
+    printf 'test third-party notice\n' > "$base/out/native/notices/NOTICE.txt"
+}
+
+# Build the real artifacts once per bats file. $1 = scratch dir (use
+# $BATS_FILE_TMPDIR); output lands in "$1/out". $2 = revision (default 1).
+build_native_artifacts() {
+    local base="$1" suffix="${2:-1}"
+    write_native_inputs "$base"
+    if ! env WORK="$base/work" OUT="$base/out" \
+            NATIVE_VERSION="$NATIVE_VERSION" \
+            NATIVE_SERVER_VERSION="$NATIVE_SERVER_VERSION" \
+            VERSION_SUFFIX="$suffix" \
+            bash "$REPO_ROOT/scripts/package-native.sh" \
+            > "$base/package-native.log" 2>&1; then
+        echo "package-native.sh failed:" >&2
+        cat "$base/package-native.log" >&2
+        return 1
+    fi
+}
+
+setup_file() {
+    have_native_package_deps || return 0
+    build_native_artifacts "$BATS_FILE_TMPDIR" || exit 1
+    touch "$BATS_FILE_TMPDIR/built"
+}
+
+setup() {
+    have_native_package_deps || skip "package test deps missing — Termux: pkg install zip xz-utils; CI: apt install zip xz-utils"
+    [ -f "$BATS_FILE_TMPDIR/built" ] || {
+        echo "artifacts were not built (package-native.sh failed in setup_file)"
+        return 1
+    }
+}
+
+OUT="$BATS_FILE_TMPDIR/out"
+ZIP="$OUT/opencode-native-${NATIVE_VERSION}-android-aarch64.zip"
+DEB="$OUT/opencode-native_${NATIVE_VERSION}-1_aarch64.deb"
+PKG="$OUT/opencode-native-${NATIVE_VERSION}-1-aarch64.pkg.tar.xz"
+
+@test "package-native.sh produces zip, deb, pacman and SHA256SUMS with the expected names" {
+    assert_file_exists "$ZIP"
+    assert_file_exists "$DEB"
+    assert_file_exists "$PKG"
+    assert_file_exists "$OUT/SHA256SUMS"
+    assert_file_exists "$OUT/opencode-native-wrapper"
+    assert_executable "$OUT/opencode-native-wrapper"
+}
+
+@test "deb is named opencode-native and depends on the server and bun" {
+    run dpkg-deb -f "$DEB" Package
+    assert_success
+    [ "$output" = "opencode-native" ]
+
+    run dpkg-deb -f "$DEB" Version
+    assert_success
+    assert_contains "$output" "${NATIVE_VERSION}-1"
+
+    run dpkg-deb -f "$DEB" Architecture
+    assert_success
+    assert_contains "$output" "aarch64"
+
+    run dpkg-deb -f "$DEB" Depends
+    assert_success
+    [ "$output" = "opencode (>= ${NATIVE_SERVER_VERSION}), bun" ]
+
+    run dpkg-deb -f "$DEB" Installed-Size
+    assert_success
+    [[ "$output" =~ ^[0-9]+$ ]]
+}
+
+@test "deb payload has the wrapper, binary, library and doc files" {
+    local root="$BATS_FILE_TMPDIR/deb-root"
+    rm -rf "$root"
+    run dpkg-deb -x "$DEB" "$root"
+    assert_success
+
+    local usr="$root/data/data/com.termux/files/usr"
+    assert_file_exists "$usr/bin/opencode-native"
+    assert_file_exists "$usr/libexec/opencode-native/opencode-native.bin"
+    assert_file_exists "$usr/libexec/opencode-native/libopentui.so"
+    assert_file_exists "$usr/share/doc/opencode-native/LICENSE"
+    assert_file_exists "$usr/share/doc/opencode-native/notices/NOTICE.txt"
+    assert_executable "$usr/bin/opencode-native"
+    assert_executable "$usr/libexec/opencode-native/opencode-native.bin"
+}
+
+@test "shipped wrapper is valid POSIX sh and points at the server and library" {
+    local wrapper="$BATS_FILE_TMPDIR/out/opencode-native-wrapper"
+    run sh -n "$wrapper"
+    assert_success
+
+    local body
+    body="$(cat "$wrapper")"
+    assert_contains "$body" "LD_LIBRARY_PATH"
+    assert_contains "$body" "libexec/opencode-native"
+    assert_contains "$body" "OPENCODE_TS_BIN"
+    assert_contains "$body" "OPENCODE_DISABLE_FFF=1"
+    assert_not_contains "$body" "LD_PRELOAD"
+}
+
+@test "VERSION_SUFFIX=2 produces -2 revisions in deb and pacman names" {
+    build_native_artifacts "$BATS_FILE_TMPDIR/suf2" 2
+    local deb="$BATS_FILE_TMPDIR/suf2/out/opencode-native_${NATIVE_VERSION}-2_aarch64.deb"
+    local pkg="$BATS_FILE_TMPDIR/suf2/out/opencode-native-${NATIVE_VERSION}-2-aarch64.pkg.tar.xz"
+    assert_file_exists "$deb"
+    assert_file_exists "$pkg"
+
+    run dpkg-deb -f "$deb" Version
+    assert_success
+    assert_contains "$output" "${NATIVE_VERSION}-2"
+
+    run tar -xOf "$pkg" .PKGINFO
+    assert_success
+    assert_contains "$output" "pkgver = ${NATIVE_VERSION}-2"
+}
+
+@test "package-native.sh rejects 0, empty and non-numeric VERSION_SUFFIX" {
+    local suffix
+    for suffix in 0 "" abc 1.5 -1; do
+        run env NATIVE_VERSION="$NATIVE_VERSION" \
+            NATIVE_SERVER_VERSION="$NATIVE_SERVER_VERSION" \
+            VERSION_SUFFIX="$suffix" \
+            bash "$REPO_ROOT/scripts/package-native.sh"
+        assert_failure
+        assert_contains "$output" "VERSION_SUFFIX must be a positive integer"
+    done
+}
+
+@test "package-native.sh requires NATIVE_VERSION and NATIVE_SERVER_VERSION" {
+    run env -u NATIVE_VERSION NATIVE_SERVER_VERSION="$NATIVE_SERVER_VERSION" \
+        VERSION_SUFFIX=1 bash "$REPO_ROOT/scripts/package-native.sh"
+    assert_failure
+    assert_contains "$output" "NATIVE_VERSION"
+
+    run env -u NATIVE_SERVER_VERSION NATIVE_VERSION="$NATIVE_VERSION" \
+        VERSION_SUFFIX=1 bash "$REPO_ROOT/scripts/package-native.sh"
+    assert_failure
+    assert_contains "$output" "NATIVE_SERVER_VERSION"
+}
+
+@test "package-native.sh fails clearly when the native inputs are missing" {
+    local base="$BATS_FILE_TMPDIR/missing"
+    mkdir -p "$base/out"
+    run env WORK="$base/work" OUT="$base/out" \
+        NATIVE_VERSION="$NATIVE_VERSION" \
+        NATIVE_SERVER_VERSION="$NATIVE_SERVER_VERSION" \
+        VERSION_SUFFIX=1 bash "$REPO_ROOT/scripts/package-native.sh"
+    assert_failure
+    assert_contains "$output" "missing native binary"
+}
+
+@test "pacman archive ships .PKGINFO and the Termux layout" {
+    run tar -tf "$PKG"
+    assert_success
+    assert_contains "$output" ".PKGINFO"
+    assert_contains "$output" "data/data/com.termux/files/usr/bin/opencode-native"
+    assert_contains "$output" "data/data/com.termux/files/usr/libexec/opencode-native/opencode-native.bin"
+    assert_contains "$output" "data/data/com.termux/files/usr/libexec/opencode-native/libopentui.so"
+    assert_contains "$output" "data/data/com.termux/files/usr/share/doc/opencode-native/LICENSE"
+}
+
+@test "pacman .PKGINFO declares the version and the dependencies" {
+    run tar -xOf "$PKG" .PKGINFO
+    assert_success
+    assert_contains "$output" "pkgname = opencode-native"
+    assert_contains "$output" "pkgver = ${NATIVE_VERSION}-1"
+    assert_contains "$output" "depend = opencode>=${NATIVE_SERVER_VERSION}"
+    assert_contains "$output" "depend = bun"
+}
+
+@test "zip contains the flat wrapper layout" {
+    run unzip -Z1 "$ZIP"
+    assert_success
+    [ "$(printf '%s\n' "$output" | awk 'NF' | sort | tr '\n' ' ')" = \
+        "LICENSE libopentui.so opencode-native opencode-native.bin " ]
+}
+
+@test "SHA256SUMS lists exactly the three artifacts and verifies" {
+    run awk 'NF >= 2 {print $2}' "$OUT/SHA256SUMS"
+    assert_success
+    assert_contains "$output" "opencode-native-${NATIVE_VERSION}-android-aarch64.zip"
+    assert_contains "$output" "opencode-native_${NATIVE_VERSION}-1_aarch64.deb"
+    assert_contains "$output" "opencode-native-${NATIVE_VERSION}-1-aarch64.pkg.tar.xz"
+    [ "$(awk 'NF {n++} END {print n+0}' "$OUT/SHA256SUMS")" -eq 3 ]
+
+    run bash -c "cd '$OUT' && sha256sum -c SHA256SUMS"
+    assert_success
+    assert_contains "$output" "opencode-native_${NATIVE_VERSION}-1_aarch64.deb: OK"
+}

@@ -3,6 +3,7 @@
 #
 #   bash tests/run.sh                    # syntax checks + every suite
 #   bash tests/run.sh install            # only tests/install.bats
+#   bash tests/run.sh native-package     # only tests/native-package.bats
 #   bash tests/run.sh tests/vendor.bats  # an explicit path works too
 #
 # Vendor checksums live in vendor/manifest.txt (written by
@@ -62,7 +63,7 @@ if [ $# -gt 0 ]; then
         elif [ -e "$a" ]; then
             TARGETS+=("$a")
         else
-            echo "FAILED: no such test: $a (try: install, package, wrapper, repo, vendor, apt-repo, native-source, native-fetch, fetch-vendors, build-vendors)" >&2
+            echo "FAILED: no such test: $a (try: install, package, wrapper, repo, vendor, apt-repo, native-source, native-fetch, native-package, native-wrapper, fetch-vendors, build-vendors)" >&2
             exit 1
         fi
     done
