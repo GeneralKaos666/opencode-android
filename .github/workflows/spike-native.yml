@@ -15,6 +15,15 @@ on:
         required: false
         type: string
         default: '1'
+  # TEMPORARY: GitHub only registers a dispatchable workflow from the default
+  # branch, and this file lives on the feature branch until Task 9 replaces it.
+  push:
+    branches: [feat/opencode-native]
+    paths:
+      - scripts/build-native.sh
+      - scripts/fetch-native.sh
+      - patches/opentui-dynamic-link.patch
+      - .github/workflows/spike-native.yml
 
 permissions:
   contents: read
