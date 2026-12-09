@@ -26,6 +26,10 @@ The two packages own different paths. Installing or removing
 
 ## Install
 
+**Not published yet:** the CI Android build is red and no
+`opencode-native` deb exists. The commands below are for when it ships; see
+[Verification status](#verification-status).
+
 Set up the repository with the installer, then install the native package:
 
 ```sh
@@ -93,8 +97,15 @@ architecture, and `NDK_PREBUILT` overrides that choice.
 - Rust with `rustup`. The fetched tree pins its channel in
   `packages/cli-rs/rust-toolchain.toml`; `scripts/build-native.sh` installs
   that toolchain and adds `aarch64-linux-android` to it.
-- Android NDK r28b. Point `ANDROID_NDK_HOME` at it. `NDK_PREBUILT` overrides
-  the prebuilt directory (`linux-x86_64` or `linux-arm64`).
+- `gh` authenticated to GitHub, or `NATIVE_SERVER_VERSION` set. The resolver
+  reads the bundled server from the release body with `gh api`; without one
+  of those, the fetch step fails. `NATIVE_ALLOW_NPM_FALLBACK=1` is the
+  opt-in alternative when the release body cannot be parsed.
+- Android NDK r28b. Discovery order: `ANDROID_NDK_HOME`, then
+  `ANDROID_NDK_LATEST_HOME`, then the newest directory under
+  `$ANDROID_HOME/ndk` or `$ANDROID_SDK_ROOT/ndk`. `NDK_PREBUILT` overrides
+  the host prebuilt directory (`linux-x86_64` or `linux-arm64`).
+  `ANDROID_API` selects the target API level (default 29).
 - Bun, `git`, `curl`, `tar`, `unzip`, `sha256sum`, `python3`, and `readelf`
   (binutils).
 - `zip`, `dpkg-deb` and `xz` for the packages.
@@ -110,8 +121,9 @@ git clone https://github.com/GeneralKaos666/opencode-android.git
 cd opencode-android
 
 # 1. Resolve the cli-rs tag, shallow-clone it, vendor opentui-sys, and apply
-#    the dynamic-link patch. Writes work/native-source.env.
-bash scripts/fetch-native.sh
+#    the dynamic-link patch. Writes work/native-source.env. The pin keeps this
+#    working without gh; drop it when `gh` is authenticated.
+NATIVE_SERVER_VERSION=2.5.0 bash scripts/fetch-native.sh
 
 # 2. Optional: print the resolved NDK/toolchain/cargo commands without
 #    running them.
@@ -127,9 +139,11 @@ make package-native \
   VERSION_SUFFIX=1
 ```
 
-`scripts/build-native.sh` fetches the tree itself when
-`work/native-source.env` is absent. Use `NATIVE_SKIP_FETCH=1` to reuse an
-existing tree; it verifies the tree with
+`scripts/build-native.sh` always runs `scripts/fetch-native.sh` unless
+`NATIVE_SKIP_FETCH=1`; the fetch clones, resets and cleans the pinned tree.
+`work/native-source.env` only supplies the tag and server version, so
+deleting it changes the pin but does not skip the fetch. With
+`NATIVE_SKIP_FETCH=1`, the build checks the existing tree with
 `scripts/fetch-native.sh --verify-only` before cargo runs.
 
 The steps produce:
@@ -144,8 +158,9 @@ out/opencode-native-0.1.0-preview.4-1-aarch64.pkg.tar.xz
 out/SHA256SUMS
 ```
 
-`make test` runs the bats suites and `make lint` runs shellcheck. Neither
-needs a device or an upstream checkout.
+`make test` runs the bats suites. `make lint` runs shellcheck, plus
+`actionlint` when it is installed. Neither needs a device or an upstream
+checkout.
 
 ### Useful variables
 
@@ -157,11 +172,12 @@ needs a device or an upstream checkout.
 | `NATIVE_ALLOW_NPM_FALLBACK=1` | Opt in to the newest stable `@opencode/cli` npm dist-tag when the release body cannot be parsed. Off by default. |
 | `NATIVE_VERSION_SUFFIX` | Package revision recorded by `build-native.sh` in `out/native/build-info.env`. |
 | `VERSION_SUFFIX` / `SUFFIX` | Deb and pacman revision used by `package-native.sh`; a positive integer. `make` defaults `SUFFIX` to 1. Keep it equal to `NATIVE_VERSION_SUFFIX` when reproducing CI. |
-| `OPENTUI_VERSION` | OpenTUI version to stage or package. Defaults to 0.9.15 when no fetched tree is present. |
+| `OPENTUI_VERSION` | Package step only: the `out/opentui-<version>` directory to package. The build reads the version from the fetched tree. |
 | `NATIVE_DRY_RUN=1` | Print the resolved commands and run nothing. |
 | `NATIVE_SKIP_FETCH=1` | Reuse `work/native-src` after `--verify-only`. |
 | `PROFILE` | Cargo profile, default `dist`. |
 | `WORK` / `OUT` / `WORKSPACE` | Build directories. Defaults are `work/`, `out/` and the repo root. |
+| `ANDROID_API` | Target API level, default 29. It selects the `<target><API>-clang` NDK compiler. |
 | `NDK_PREBUILT` | Force an NDK prebuilt directory, e.g. `linux-x86_64`. |
 
 `scripts/package-native.sh` does not call the resolver. Pass both
@@ -211,7 +227,7 @@ opentui = { version = "=0.9.15", default-features = false, features = ["tokio", 
 - `libopentui.so` for Android/aarch64, from `vendor/libopentui-<version>-android-aarch64.so`
   when `vendor/manifest.txt` verifies it, otherwise from the `vendors`
   GitHub release, and from source only when neither has it. `OUT_LIB` keeps
-  this 0.9.15 library away from the CLI's separate 0.9.13 copy.
+  this 0.9.15 library away from the CLI's own OpenTUI copy.
 - `opentui.h`, extracted from upstream's
   `opentui-native-v<version>-linux-arm64.zip`. The header is
   architecture-independent. Its FNV-1a 64 hash and the zip's sha256 come
@@ -226,32 +242,36 @@ OUT_LIB="$PWD/out/opentui-0.9.16/libopentui.so" \
   bash scripts/build-vendors.sh --vendors libopentui
 ```
 
-Then run the build and package steps again with the same
-`OPENTUI_VERSION`. The package step defaults to 0.9.15, so pass the version
-explicitly after a bump.
+Then run the build; it reads the version from the fetched tree. Pass the
+same version to the package step (`OPENTUI_VERSION=0.9.16`), because
+`package-native.sh` defaults to 0.9.15.
 
-### The vendored `opentui-sys` patch
+### The vendored OpenTUI patch
 
 Upstream's `opentui-sys` 0.9.15 rejects `aarch64-linux-android`: its target
-table has no Android row, so the build script panics. The fetched tree also
-links OpenTUI statically by default, but the Android build ships only
-`libopentui.so`.
+table has no Android row, so the build script panics. `opentui` 0.9.15 also
+assumes Linux in several places. The fetched tree links OpenTUI statically
+by default, but the Android build ships only `libopentui.so`.
 
-`patches/opentui-dynamic-link.patch` makes two changes in
+`patches/opentui-dynamic-link.patch` makes these changes in
 `packages/cli-rs`:
 
 - In `Cargo.toml`, it turns off opentui's default `static` feature and adds
-  `[patch.crates-io] opentui-sys = { path = "vendor/opentui-sys" }`.
+  `[patch.crates-io]` entries for both `vendor/opentui` and
+  `vendor/opentui-sys`.
 - In the vendored `vendor/opentui-sys/build.rs`, it adds the
   `("aarch64-linux-android", "aarch64-linux-android", "libopentui.so", "android-arm64")`
   row.
+- In the vendored `vendor/opentui`, it adds the Android libc spellings:
+  `__errno` for errno, the `close_range` syscall instead of
+  `getdtablesize`, `ptsname_r` for the pty slave path, and the SIGTSTP
+  path.
 
-`scripts/fetch-native.sh` stages the crate from the exact version and
-checksum in the checkout's `Cargo.lock`, validates both before using them in
+`scripts/fetch-native.sh` stages both crates from the exact versions and
+checksums in the checkout's `Cargo.lock`, validates each before using it in
 a path or URL, applies the patch, and then drops the registry `source` and
-`checksum` from the lock's `opentui-sys` entry. A path dependency has
-neither, and `cargo build --locked` rejects a lock that still names the
-registry.
+`checksum` from both lock entries. Path dependencies have neither, and
+`cargo build --locked` rejects a lock that still names the registry.
 
 When upstream moves the code, the patch fails with:
 
@@ -260,7 +280,7 @@ patch failed: opentui-dynamic-link.patch (context changed; regenerate it against
 ```
 
 The tree is restored automatically, so a failed run does not leave a
-half-patched checkout or a bad pin. Regenerate the two hunks against the new
+half-patched checkout or a bad pin. Regenerate the hunks against the new
 tag, then apply the patch with `bash scripts/fetch-native.sh`. The script
 only writes the pin after its internal tree checks pass. Confirm the result
 and the fetch suite:
@@ -270,8 +290,9 @@ bash scripts/fetch-native.sh --verify-only
 bash tests/run.sh native-fetch
 ```
 
-`--verify-only` checks the feature switch, the path override, the Android
-row and the rewritten lock without fetching or patching.
+`--verify-only` checks the feature switch, the path overrides, the Android
+target row, the opentui libc hunks and the rewritten lock without fetching
+or patching.
 
 ## Known limitations
 
@@ -333,9 +354,9 @@ missing:
 pkg install --reinstall opencode-native
 ```
 
-In a zip install, `libopentui.so` sits next to `opencode-native.bin` at the
-zip root. Keep those files together. Do not copy the `.bin` away from its
-library.
+If you unpack the release zip manually, `libopentui.so` sits next to
+`opencode-native.bin` at the zip root. Keep those files together. Do not copy
+the `.bin` away from its library.
 
 ### The plugin host fails to start
 
@@ -365,7 +386,7 @@ NATIVE_TAG=cli-rs-v0.1.0-preview.4 NATIVE_SERVER_VERSION=2.5.0 \
 
 `make clean` removes `work/`, `out/` and the rest of the generated tree. If
 the failure names `opentui-dynamic-link.patch`, the pin is current but the
-patch context moved; see [the patch section](#the-vendored-opentui-sys-patch).
+patch context moved; see [the patch section](#the-vendored-opentui-patch).
 
 ## Verification status
 
@@ -377,8 +398,10 @@ As of 2026-12-09:
   [`.github/workflows/tests.yml`](../.github/workflows/tests.yml).
 - **Not verified:** the CI Android cross-build has not produced a green
   binary yet. The current spike fails while compiling upstream `opentui`
-  0.9.15 for Android (`libc::getdtablesize` and `errno_location`). Until that
-  build succeeds there is no CI-built `opencode-native` binary or package to
+  0.9.15 for Android (`libc::getdtablesize` and `errno_location`).
+  [Tracking issue #12](https://github.com/GeneralKaos666/opencode-android/issues/12)
+  covers the red build; Task 7 round 4 addresses it. Until that build
+  succeeds there is no CI-built `opencode-native` binary or package to
   install. No live TUI session with a packaged deb on a device has been
   recorded either. TUI rendering, a completed prompt, the `/plugin` host and
   installation from the signed APT repository are still open checks. Do not

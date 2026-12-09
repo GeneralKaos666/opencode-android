@@ -190,7 +190,11 @@ rm -f  "$PREFIX/share/doc/opencode/LICENSE"
 `opencode-native` is OpenCode's Rust terminal client, built from upstream
 `packages/cli-rs`. It is a client, not a server and not a GUI: it talks to
 the `opencode` server, uses the same provider login, and links the Android
-OpenTUI 0.9.15 shared library. Install it from the same signed repository:
+OpenTUI 0.9.15 shared library.
+
+**Not published yet:** the CI Android build is red and no `opencode-native`
+deb exists. The install command below is for when it ships; see the
+[verification status](docs/native.md#verification-status).
 
 ```sh
 pkg install opencode-native
@@ -205,7 +209,7 @@ the server, login and CLI command.
 Build commands, pinning, limitations and troubleshooting are in
 [`docs/native.md`](docs/native.md).
 
-### GUI (moved to its own repository)
+## GUI (moved to its own repository)
 
 The OpenCode desktop GUI now lives in
 [`GeneralKaos666/opencode-rune-android`](https://github.com/GeneralKaos666/opencode-rune-android).
