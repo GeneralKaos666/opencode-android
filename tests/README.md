@@ -29,6 +29,7 @@ CI installs it with `apt-get install bats`.
 | `vendor.bats` | Vendored natives: manifest format and checksum match, no checksum sidecars, `scripts/check-elf.sh` gates (bionic aarch64, no glibc/musl/errno shim) + negative gate tests | `readelf`/`nm` (`binutils`) |
 | `fetch-vendors.bats` | `scripts/fetch-vendors.sh`: download + verify from a `file://` base URL, checksum mismatch, unavailable asset, missing manifest entry, no-overwrite guard | `curl`, `sha256sum` |
 | `build-vendors.bats` | `scripts/build-vendors.sh`: `--plan` output, cache-hit staging into `out/`, missing-manifest version, manifest mismatch, `--vendors` selection, usage errors, missing-toolchain failure | none (offline fixture tree) |
+| `native-source.bats` | `scripts/native-source.sh`: pinned/derived/latest `cli-rs` tag, bundled server from the release body, npm dist-tag fallback, malformed tag and server-version errors | none (fake `git`/`gh`/`curl`) |
 
 Missing optional dependencies cause those tests to be **skipped** with an
 install hint (Termux: `pkg install zip xz-utils binutils`; CI installs

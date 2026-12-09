@@ -62,7 +62,7 @@ if [ $# -gt 0 ]; then
         elif [ -e "$a" ]; then
             TARGETS+=("$a")
         else
-            echo "FAILED: no such test: $a (try: install, package, wrapper, repo, vendor, apt-repo)" >&2
+            echo "FAILED: no such test: $a (try: install, package, wrapper, repo, vendor, apt-repo, native-source, fetch-vendors, build-vendors)" >&2
             exit 1
         fi
     done
