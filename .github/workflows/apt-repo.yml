@@ -86,9 +86,11 @@ jobs:
           cd "$RUNNER_TEMP/debs" || exit 1
           # The branch is rebuilt with --keep 1 *per package* (scripts/apt-repo.sh
           # prune), so every publish must carry one deb per package. opencode and
-          # the opencode-rune GUI are released independently. A single-tag dispatch
+          # opencode-native are released independently. A single-tag dispatch
           # starts with that tag, then fills in the newest deb of each other
           # package; otherwise collect the newest release of each.
+          # opencode-native has no packaging yet (Task 8), so no release carries
+          # its deb and it is not published until then; opencode still is.
           tags="$(gh release list --repo "$REPO" --limit 200 \
             --json tagName,publishedAt \
             --jq 'sort_by(.publishedAt) | reverse | .[].tagName')"
@@ -97,7 +99,7 @@ jobs:
             gh release download "$INPUT_TAG" --repo "$REPO" --pattern '*.deb' --clobber
           fi
           found=0
-          for pkg in opencode opencode-rune; do
+          for pkg in opencode opencode-native; do
             if ls "${pkg}_"*.deb >/dev/null 2>&1; then
               echo "package $pkg from $INPUT_TAG"
               found=$((found + 1))

@@ -130,11 +130,11 @@ socket root at `$TMPDIR`. No daemon cross-compile happens anymore, and
 
 ## 5. Maintenance
 
-`.github/workflows/build-daily.yml` is the scheduler for both builds. Both the CLI and
-the Rune GUI are checked four times daily at 00:00, 06:00, 12:00 & 18:00 UTC (plus
-manual). Each target is skipped when its release exists; a manual dispatch replaces it
-only with `force` checked. The builds themselves are the
-reusable `build-cli.yml` and `build-rune.yml` workflows.
+`.github/workflows/build-daily.yml` is the scheduler for the CLI build. It is
+checked four times daily at 00:00, 06:00, 12:00 & 18:00 UTC (plus manual).
+The target is skipped when its release exists; a manual dispatch replaces it
+only with `force` checked. The build itself is the reusable `build-cli.yml`
+workflow.
 
 CLI pipeline: resolve latest `v2.*` → skip if release exists → pin host Bun from upstream
 `packageManager` + pty/bun-pty versions from `packages/core/package.json` →

@@ -1,13 +1,12 @@
 name: build-opencode-android
 
-# Scheduler for both Termux/Android builds:
-#   * CLI (`opencode`, upstream anomalyco/opencode)
-#   * GUI (OpenCode Rune, upstream anomalyco/opencode-rune)
+# Scheduler for the Termux/Android CLI build (opencode, upstream
+# anomalyco/opencode).
 #
-# Both are checked four times a day at the same times (00:00, 06:00, 12:00 &
-# 18:00 UTC). Resolving versions and release state happens once here, so a
-# build job is skipped entirely when its release already exists. The builds
-# themselves live in the reusable workflows build-cli.yml and build-rune.yml.
+# It is checked four times a day (00:00, 06:00, 12:00 & 18:00 UTC). Resolving
+# versions and release state happens once here, so the build job is skipped
+# entirely when its release already exists. The build itself lives in the
+# reusable workflow build-cli.yml.
 on:
   schedule:
     - cron: '0 0,6,12,18 * * *'
@@ -21,13 +20,8 @@ on:
         options:
           - all
           - cli
-          - rune
       upstream_tag:
         description: 'Upstream CLI tag (e.g. v2.0.24; empty = latest stable v2)'
-        required: false
-        default: ''
-      opencode_rune_tag:
-        description: 'Upstream opencode-rune tag (empty = latest)'
         required: false
         default: ''
       version_suffix:
@@ -63,24 +57,9 @@ jobs:
       cli_pty_package: ${{ steps.ver.outputs.cli_pty_package }}
       cli_pty_version: ${{ steps.ver.outputs.cli_pty_version }}
       cli_bun_pty_version: ${{ steps.ver.outputs.cli_bun_pty_version }}
-      rune_should_build: ${{ steps.ver.outputs.rune_should_build }}
-      rune_reset: ${{ steps.ver.outputs.rune_reset }}
-      rune_version: ${{ steps.ver.outputs.rune_version }}
-      rune_suffix: ${{ steps.ver.outputs.rune_suffix }}
-      rune_tag: ${{ steps.ver.outputs.rune_tag }}
-      rune_upstream_tag: ${{ steps.ver.outputs.rune_upstream_tag }}
-      rune_upstream_rev: ${{ steps.ver.outputs.rune_upstream_rev }}
-      rune_rev: ${{ steps.ver.outputs.rune_rev }}
     steps:
-      # scripts/rune-source.sh needs rune.env beside it; the CLI resolver only
-      # uses the GitHub API.
-      - name: Checkout resolve inputs
+      - name: Checkout
         uses: actions/checkout@v7
-        with:
-          sparse-checkout: |
-            scripts
-            rune.env
-          sparse-checkout-cone-mode: false
 
       - name: Resolve versions and release state
         id: ver
@@ -92,7 +71,6 @@ jobs:
           EVENT: ${{ github.event_name }}
           INPUT_TARGET: ${{ inputs.target }}
           INPUT_TAG: ${{ inputs.upstream_tag }}
-          INPUT_RUNE_TAG: ${{ inputs.opencode_rune_tag }}
           INPUT_SUFFIX: ${{ inputs.version_suffix }}
           INPUT_FORCE: ${{ inputs.force }}
         run: |
@@ -104,7 +82,7 @@ jobs:
             *) echo "unsupported event: $EVENT" >&2; exit 1 ;;
           esac
           case "$TARGET" in
-            cli|rune|all) ;;
+            cli|all) ;;
             *) echo "unsupported target: $TARGET" >&2; exit 1 ;;
           esac
 
@@ -122,15 +100,6 @@ jobs:
           CLI_PTY_NAME=""
           CLI_PTY_VER=""
           CLI_BUN_PTY_VER=""
-
-          RUNE_SHOULD_BUILD=false
-          RUNE_RESET=false
-          RUNE_VERSION=""
-          RUNE_SUFFIX="$SUFFIX"
-          RUNE_RELEASE_TAG=""
-          RUNE_UPSTREAM_TAG=""
-          RUNE_UPSTREAM_REV=""
-          RUNE_REV=""
 
           # An existing release is only replaced by an explicit manual force
           # rebuild of the same version. Scheduled and plain manual runs skip it.
@@ -189,18 +158,6 @@ jobs:
             CLI_RESET="$RESET"
           fi
 
-          if [ "$TARGET" = "rune" ] || [ "$TARGET" = "all" ]; then
-            RESOLVED="$(OPENCODE_RUNE_TAG="$INPUT_RUNE_TAG" bash scripts/rune-source.sh)"
-            eval "$RESOLVED"
-            RUNE_VERSION="$RUNE_APP_VERSION"
-            RUNE_UPSTREAM_TAG="$OPENCODE_RUNE_TAG"
-            RUNE_UPSTREAM_REV="$OPENCODE_RUNE_REV"
-            RUNE_RELEASE_TAG="rune-v${RUNE_APP_VERSION}-android-r${SUFFIX}"
-            decide_release "$RUNE_RELEASE_TAG"
-            RUNE_SHOULD_BUILD="$SHOULD_BUILD"
-            RUNE_RESET="$RESET"
-          fi
-
           {
             echo "cli_should_build=$CLI_SHOULD_BUILD"
             echo "cli_reset=$CLI_RESET"
@@ -213,19 +170,10 @@ jobs:
             echo "cli_pty_package=$CLI_PTY_NAME"
             echo "cli_pty_version=$CLI_PTY_VER"
             echo "cli_bun_pty_version=$CLI_BUN_PTY_VER"
-            echo "rune_should_build=$RUNE_SHOULD_BUILD"
-            echo "rune_reset=$RUNE_RESET"
-            echo "rune_version=$RUNE_VERSION"
-            echo "rune_suffix=$RUNE_SUFFIX"
-            echo "rune_tag=$RUNE_RELEASE_TAG"
-            echo "rune_upstream_tag=$RUNE_UPSTREAM_TAG"
-            echo "rune_upstream_rev=$RUNE_UPSTREAM_REV"
-            echo "rune_rev=$RUNE_REV"
           } >> "$GITHUB_OUTPUT"
 
           echo "target=$TARGET"
           echo "cli: should_build=$CLI_SHOULD_BUILD reset=$CLI_RESET tag=$CLI_RELEASE_TAG"
-          echo "rune: should_build=$RUNE_SHOULD_BUILD reset=$RUNE_RESET tag=$RUNE_RELEASE_TAG"
 
   build-cli:
     needs: resolve
@@ -242,16 +190,3 @@ jobs:
       pty_version: ${{ needs.resolve.outputs.cli_pty_version }}
       bun_pty_version: ${{ needs.resolve.outputs.cli_bun_pty_version }}
       reset: ${{ needs.resolve.outputs.cli_reset == 'true' }}
-
-  build-rune:
-    needs: resolve
-    if: needs.resolve.outputs.rune_should_build == 'true'
-    uses: ./.github/workflows/build-rune.yml
-    with:
-      version: ${{ needs.resolve.outputs.rune_version }}
-      suffix: ${{ needs.resolve.outputs.rune_suffix }}
-      tag: ${{ needs.resolve.outputs.rune_tag }}
-      upstream_tag: ${{ needs.resolve.outputs.rune_upstream_tag }}
-      upstream_rev: ${{ needs.resolve.outputs.rune_upstream_rev }}
-      rune_rev: ${{ needs.resolve.outputs.rune_rev }}
-      reset: ${{ needs.resolve.outputs.rune_reset == 'true' }}
