@@ -1,0 +1,40 @@
+diff --git a/packages/cli-rs/Cargo.toml b/packages/cli-rs/Cargo.toml
+index 9834a65..1210b69 100644
+--- a/packages/cli-rs/Cargo.toml
++++ b/packages/cli-rs/Cargo.toml
+@@ -22,6 +22,13 @@ todo = "warn"
+ # Every `unsafe` block states the invariant that makes it sound in a `// SAFETY:` comment.
+ undocumented_unsafe_blocks = "deny"
+ 
++[patch.crates-io]
++# Android links OpenTUI's shared library: its NDK build ships libopentui.so
++# only, so the static feature is off. opentui-sys 0.9.15 knows no Android
++# target, hence the vendored copy; scripts/fetch-native.sh stages it and drops
++# the registry source from the lock entry.
++opentui-sys = { path = "vendor/opentui-sys" }
++
+ [workspace.dependencies]
+ opencode-acp = { path = "crates/acp" }
+ opencode-api = { path = "crates/api" }
+@@ -44,7 +51,7 @@ opencode-util = { path = "crates/util" }
+ 
+ # OpenTUI's Rust crates (`packages/rust` of anomalyco/opentui), pinned exactly to a release on crates.io. The crate
+ # has no native library: script/opentui-native.ts installs the release's, checked against its table; see README.md.
+-opentui = { version = "=0.9.15", features = ["static", "tokio", "tree-sitter"] }
++opentui = { version = "=0.9.15", default-features = false, features = ["tokio", "tree-sitter"] }
+ 
+ # Expected third-party crates, declared once so steps rarely edit manifests. A crate takes one with
+ # `name.workspace = true` and adds features with `features = [...]`.
+diff --git a/packages/cli-rs/vendor/opentui-sys/build.rs b/packages/cli-rs/vendor/opentui-sys/build.rs
+index bf12560..43b9c22 100644
+--- a/packages/cli-rs/vendor/opentui-sys/build.rs
++++ b/packages/cli-rs/vendor/opentui-sys/build.rs
+@@ -13,6 +13,8 @@ const TARGETS: &[(&str, &str, &str, &str)] = &[
+     ("x86_64-pc-windows-gnu", "x86_64-windows", "opentui.dll", "windows-x64"),
+     ("aarch64-pc-windows-msvc", "aarch64-windows", "opentui.dll", "windows-arm64"),
+     ("aarch64-pc-windows-gnullvm", "aarch64-windows", "opentui.dll", "windows-arm64"),
++    // Android's NDK build produces libopentui.so only, so it links the shared library.
++    ("aarch64-linux-android", "aarch64-linux-android", "libopentui.so", "android-arm64"),
+ ];
+ 
+ // Must match fnv1a64 in packages/core/scripts/native-abi-rust.ts.

@@ -30,6 +30,7 @@ CI installs it with `apt-get install bats`.
 | `fetch-vendors.bats` | `scripts/fetch-vendors.sh`: download + verify from a `file://` base URL, checksum mismatch, unavailable asset, missing manifest entry, no-overwrite guard | `curl`, `sha256sum` |
 | `build-vendors.bats` | `scripts/build-vendors.sh`: `--plan` output, cache-hit staging into `out/`, missing-manifest version, manifest mismatch, `--vendors` selection, usage errors, missing-toolchain failure | none (offline fixture tree) |
 | `native-source.bats` | `scripts/native-source.sh`: pinned/derived/latest `cli-rs` tag, bundled server from the release body, npm dist-tag fallback, malformed tag and server-version errors | none (fake `git`/`gh`/`curl`) |
+| `native-fetch.bats` | `scripts/fetch-native.sh`: resolve→clone→stage→apply ordering, the patched dynamic-link tree (lock/other package blocks untouched), re-run convergence, env-file pin, crate checksum mismatch, absent checksum, stale-patch rollback. One network test (real `cli-rs` tag) runs only with `NATIVE_FETCH_NET=1`. The feature switch is global: the patched tree needs a shared OpenTUI library on every target, not just Android; CI builds only `aarch64-linux-android` | `git`, `curl`, `tar` (local `file://` fixtures; no network unless opted in) |
 
 Missing optional dependencies cause those tests to be **skipped** with an
 install hint (Termux: `pkg install zip xz-utils binutils`; CI installs
