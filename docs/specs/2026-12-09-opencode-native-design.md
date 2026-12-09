@@ -16,6 +16,12 @@ the same TypeScript `opencode` server over HTTP. Users who want the GUI keep
 installing `opencode-rune` from the new repository; users of this repository
 get a Rust TUI client instead.
 
+The rune repository is archival: it receives the GUI and its build history so
+this repository stops carrying it. Shipping a working `opencode-rune` release
+is explicitly out of scope — no promise that the moved build produces an
+installable package, and no obligation to finish the GUI's clipboard
+notifications or feature gating.
+
 Success criteria:
 
 - `pkg install opencode-native` installs a working TUI client on Termux
@@ -23,8 +29,9 @@ Success criteria:
 - The rune build, scripts, patches, docs, and tests live only in the new
   repository, with their git history.
 - This repository's CI is green and no longer mentions `opencode-rune`.
-- The rebased `rune-android-x11.patch` for Rune `879c629` ships with the move
-  so the new repository starts from a building state.
+- `opencode-android` builds and publishes `opencode-native`; the rune
+  repository builds only as far as its history allows, with no release
+  guarantee.
 
 ## Decisions
 
@@ -77,8 +84,12 @@ Required edits, already prototyped locally against `879c629`:
 
 Validation: fresh shallow clone of `anomalyco/rune` at `879c629`, then
 `git apply --check patches/rune-android-x11.patch` must pass, and
-`scripts/fetch-rune.sh` must report `applied: rune-android-x11.patch`. A full
-Rune build runs in the new repository's first CI build.
+`scripts/fetch-rune.sh` must report `applied: rune-android-x11.patch`. The
+patch is carried so the new repository's history is self-consistent; it is
+not a promise that the GUI builds or ships. Known gaps accepted on the move:
+no clipboard change notifications on either Termux session (reads and writes
+work), no `cfg(x11)` data-control path on Android, and the app↔Rune rev pair
+is pinned rather than verified against upstream's pairing.
 
 ## 2. New repository
 
@@ -112,6 +123,10 @@ Added in the new repository:
 
 The new repository does not depend on this repository's CI. Its release
 workflow publishes the deb and dispatches its own apt-repo workflow.
+
+No release is required from the move: the new repository is archival, so its
+workflow is kept as-is and is not a gate for this plan. Nobody has to chase a
+failing rune build there.
 
 ## 3. Remove rune from this repository
 

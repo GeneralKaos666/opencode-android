@@ -182,7 +182,7 @@ git push -u origin master
 gh workflow run build-rune.yml --repo GeneralKaos666/opencode-rune-android
 ```
 
-Expected: the build reaches `applied: rune-android-x11.patch`. If it fails later, fix in the new repo, not here.
+Expected: the patch line `applied: rune-android-x11.patch` is present. No working release is required — the new repository is archival, so a later failure in that workflow is recorded, not chased.
 
 ---
 
