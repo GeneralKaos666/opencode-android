@@ -4,10 +4,13 @@
 [![build](https://github.com/GeneralKaos666/opencode-android/actions/workflows/build-daily.yml/badge.svg)](https://github.com/GeneralKaos666/opencode-android/actions/workflows/build-daily.yml)
 
 Native Android/aarch64 builds of OpenCode for Termux. There is no proot,
-no glibc, and no emulation. This repository builds one package:
+no glibc, and no emulation. This repository builds two packages:
 
-- `opencode`: the OpenCode v2 terminal UI. One self-contained binary with
-  the renderer and PTY natives embedded.
+- `opencode`: the OpenCode v2 server, CLI and TypeScript TUI. One
+  self-contained binary with the renderer and PTY natives embedded.
+- `opencode-native`: the Rust TUI client from upstream `packages/cli-rs`.
+  It runs against `opencode` and links the OpenTUI shared library. See
+  [`docs/native.md`](docs/native.md).
 
 ![opencode TUI running on Termux](assets/demo.gif)
 
@@ -182,7 +185,27 @@ rm -rf "$PREFIX/libexec/opencode"
 rm -f  "$PREFIX/share/doc/opencode/LICENSE"
 ```
 
-## GUI (moved to its own repository)
+## Rust TUI (`opencode-native`)
+
+`opencode-native` is OpenCode's Rust terminal client, built from upstream
+`packages/cli-rs`. It is a client, not a server and not a GUI: it talks to
+the `opencode` server, uses the same provider login, and links the Android
+OpenTUI 0.9.15 shared library. Install it from the same signed repository:
+
+```sh
+pkg install opencode-native
+```
+
+The package depends on `opencode` at or above the bundled server version,
+and on `bun`, so `pkg` installs the server and Bun automatically. Bun is
+required for TypeScript TUI plugins; plain script plugins work without it.
+Start the client with `opencode-native` in any project. `opencode` remains
+the server, login and CLI command.
+
+Build commands, pinning, limitations and troubleshooting are in
+[`docs/native.md`](docs/native.md).
+
+### GUI (moved to its own repository)
 
 The OpenCode desktop GUI now lives in
 [`GeneralKaos666/opencode-rune-android`](https://github.com/GeneralKaos666/opencode-rune-android).
@@ -259,14 +282,14 @@ frames and file watching with no provider auth needed.
 
 ## Releases
 
-TUI releases are built four times a day (00:00, 06:00, 12:00 and 18:00
-UTC) from the latest stable upstream `v2.*` tag
+`opencode` releases are built four times a day (00:00, 06:00, 12:00 and
+18:00 UTC) from the latest stable upstream `v2.*` tag
 ([`anomalyco/opencode`](https://github.com/anomalyco/opencode)), plus
 manual runs. Scheduled runs create a release only when upstream moved. A
 manual run rebuilds the chosen tag. A new revision gets a `-rN` tag, and a
 manual run that replaces an existing revision deletes that release first.
 
-TUI releases use tags like `v<ver>-android` or `v<ver>-android-r<rev>`:
+`opencode` releases use tags like `v<ver>-android` or `v<ver>-android-r<rev>`:
 
 | Artifact | What it is for |
 | --- | --- |
@@ -310,9 +333,10 @@ bash tests/run.sh install          # one suite
 ```
 
 Suites cover `install.sh`, `package.sh`, the shipped wrapper,
-`apt-repo.sh`, the repository layout, and the native cache: `repo`,
-`vendor`, `fetch-vendors`, `build-vendors` and `archive-vendors`. CI runs them
-on every push and pull request
+`apt-repo.sh`, the repository layout, the native cache (`repo`, `vendor`,
+`fetch-vendors`, `build-vendors`, `archive-vendors`) and the native client
+(`native-source`, `native-fetch`, `native-package`, `native-wrapper`). CI
+runs them on every push and pull request
 ([`.github/workflows/tests.yml`](.github/workflows/tests.yml)). See
 [`tests/README.md`](tests/README.md) for details.
 
@@ -342,6 +366,11 @@ make package UPSTREAM_TAG=v2.4.5   # zip/deb/pacman from a prebuilt CLI
 make apt-repo           # signed APT repo from out/*.deb (SIGN=0 skips gpg)
 make clean              # remove work/, out/, upstream/, dist/, apt-repo/
 ```
+
+`opencode-native` has its own stages: `scripts/fetch-native.sh`,
+`scripts/build-native.sh`, then `make package-native`. See
+[`docs/native.md`](docs/native.md) for the required NDK, Rust toolchain and
+version variables.
 
 `make package` needs the CI-built CLI at
 `dist/cli/cli-linux-arm64-android/bin/opencode`. Override the workspace with

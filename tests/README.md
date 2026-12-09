@@ -17,6 +17,11 @@ The runner uses `bats` from `PATH`; if it is missing it clones a pinned
 bats-core into `${XDG_CACHE_HOME:-~/.cache}/opencode-android-tests` once.
 CI installs it with `apt-get install bats`.
 
+[`docs/native.md`](../docs/native.md) documents the `opencode-native`
+package, its build pipeline and a separate manual on-device checklist. The
+`smoke-device.sh` section below covers the Bun `opencode` CLI, not the Rust
+client.
+
 ## Suites
 
 | Suite | Covers | Needs |
