@@ -77,13 +77,15 @@ opencode --version
 
 The wrapper does three things before it starts the binary:
 
-- It puts `$PREFIX/lib` first on `LD_LIBRARY_PATH`, then the directory holding
-  `opencode-native.bin`. The first entry is required by the Rust server it
-  launches (`@parcel/watcher-android-arm64` and `librust_pty`'s
-  `libc++_shared.so`, dlopened through bun:ffi); the second holds
-  `libopentui.so`. Neither library can resolve without its directory, and
-  dropping `$PREFIX/lib` costs the PTY, recursive watches and the first shell
-  command.
+- It puts the directory holding `opencode-native.bin` first on
+  `LD_LIBRARY_PATH`, then `$PREFIX/lib`. The first entry holds this package's
+  `libopentui.so` and must win: an older opencode install can leave a
+  `$PREFIX/lib/libopentui.so` that lacks the symbols this build needs, and the
+  linker takes the first match. The second is required by the Rust server the
+  wrapper launches (`@parcel/watcher-android-arm64` and `librust_pty`'s
+  `libc++_shared.so`, dlopened through bun:ffi). Neither library can resolve
+  without its directory, and dropping `$PREFIX/lib` costs the PTY, recursive
+  watches and the first shell command.
 - It resolves the server into `OPENCODE_TS_BIN`, unless the caller already
   set it.
 - It sets `OPENCODE_DISABLE_FFF=1`, because the native `fff` file finder

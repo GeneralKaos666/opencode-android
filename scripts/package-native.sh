@@ -86,8 +86,10 @@ fi
 # resolved binary (the crate's rpath does not propagate), and the Rust server's
 # natives (@parcel/watcher-android-arm64, librust_pty's libc++_shared.so,
 # dlopened by bun:ffi) need $PREFIX/lib, exactly like scripts/package.sh. Order:
-# $PREFIX/lib first, then the binary's directory, then any caller value.
-LD_LIBRARY_PATH="$PREFIX/lib${LIB_DIR:+:$LIB_DIR}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+# the binary's directory first, then $PREFIX/lib, then any caller value. The
+# private dir must win: an older opencode install left a $PREFIX/lib/libopentui.so
+# without the symbols this build needs, and the linker takes the first match.
+LD_LIBRARY_PATH="$LIB_DIR:$PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 export LD_LIBRARY_PATH
 # The server ships as opencode.bin inside the `opencode` package. When that
 # package is absent, fall back to an `opencode` already on PATH (e.g. an

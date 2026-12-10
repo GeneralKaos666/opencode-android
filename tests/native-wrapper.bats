@@ -117,11 +117,12 @@ SH_BIN="${HOST_SH#\#!}"
 
     # $PREFIX/lib carries libc++_shared.so for the server's natives (watchman
     # watcher, librust_pty); the libexec dir carries libopentui.so. Both are
-    # required, and $PREFIX/lib must come first.
+    # required, and the libexec dir must come first: an older opencode install
+    # leaves a $PREFIX/lib/libopentui.so that lacks the symbols this build needs.
     run env -u OPENCODE_TS_BIN -u LD_LIBRARY_PATH PREFIX="$prefix" \
         sh "$WRAPPER" alpha beta
     assert_success
-    assert_contains "$output" "LIB=$prefix/lib:$prefix/libexec/opencode-native"
+    assert_contains "$output" "LIB=$prefix/libexec/opencode-native:$prefix/lib"
     assert_contains "$output" "ARGS=alpha beta"
 }
 
@@ -138,7 +139,7 @@ SH_BIN="${HOST_SH#\#!}"
     run env -u OPENCODE_TS_BIN -u LD_LIBRARY_PATH PREFIX="$prefix" "$SH_BIN" -c \
         'LD_LIBRARY_PATH=/keep/after; export LD_LIBRARY_PATH; exec sh "$1"' _ "$WRAPPER"
     assert_success
-    assert_contains "$output" "LIB=$prefix/lib:$prefix/libexec/opencode-native:/keep/after"
+    assert_contains "$output" "LIB=$prefix/libexec/opencode-native:$prefix/lib:/keep/after"
 }
 
 @test "the wrapper keeps a caller-provided OPENCODE_TS_BIN" {
@@ -213,7 +214,7 @@ SH_BIN="${HOST_SH#\#!}"
         sh "$prefix/bin/opencode-native"
     assert_success
     assert_not_contains "$output" "FLAT-WON"
-    assert_contains "$output" "LIB=$prefix/lib:$prefix/libexec/opencode-native"
+    assert_contains "$output" "LIB=$prefix/libexec/opencode-native:$prefix/lib"
 }
 
 @test "the flat zip wrapper uses the .bin and library next to it" {
@@ -228,7 +229,7 @@ SH_BIN="${HOST_SH#\#!}"
     run env -u OPENCODE_TS_BIN -u LD_LIBRARY_PATH PREFIX="$prefix" \
         sh "$flat/opencode-native" --version
     assert_success
-    assert_contains "$output" "LIB=$prefix/lib:$flat"
+    assert_contains "$output" "LIB=$flat:$prefix/lib"
     assert_contains "$output" "ARGS=--version"
 }
 
