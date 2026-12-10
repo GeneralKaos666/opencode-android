@@ -1,13 +1,14 @@
 name: build-opencode-android
 
-# Scheduler for both Termux/Android builds:
-#   * CLI (`opencode`, upstream anomalyco/opencode)
-#   * GUI (OpenCode Rune, upstream anomalyco/opencode-rune)
+# Scheduler for both Termux/Android builds, from upstream anomalyco/opencode:
+#   * CLI (`opencode`, the TypeScript client)
+#   * native (`opencode-native`, the Rust client from packages/cli-rs)
 #
-# Both are checked four times a day at the same times (00:00, 06:00, 12:00 &
-# 18:00 UTC). Resolving versions and release state happens once here, so a
-# build job is skipped entirely when its release already exists. The builds
-# themselves live in the reusable workflows build-cli.yml and build-rune.yml.
+# Both are checked four times a day (00:00, 06:00, 12:00 & 18:00 UTC).
+# Resolving versions and release state happens once per target, so a build job
+# is skipped entirely when its release already exists. The builds themselves
+# live in the reusable workflows build-cli.yml and build-native.yml; resolve and
+# resolve-native are separate so neither target can fail the other.
 on:
   schedule:
     - cron: '0 0,6,12,18 * * *'
@@ -21,13 +22,13 @@ on:
         options:
           - all
           - cli
-          - rune
+          - native
       upstream_tag:
         description: 'Upstream CLI tag (e.g. v2.0.24; empty = latest stable v2)'
         required: false
         default: ''
-      opencode_rune_tag:
-        description: 'Upstream opencode-rune tag (empty = latest)'
+      native_tag:
+        description: 'Upstream native client tag (e.g. cli-rs-v0.1.0-preview.4; empty = newest)'
         required: false
         default: ''
       version_suffix:
@@ -63,24 +64,9 @@ jobs:
       cli_pty_package: ${{ steps.ver.outputs.cli_pty_package }}
       cli_pty_version: ${{ steps.ver.outputs.cli_pty_version }}
       cli_bun_pty_version: ${{ steps.ver.outputs.cli_bun_pty_version }}
-      rune_should_build: ${{ steps.ver.outputs.rune_should_build }}
-      rune_reset: ${{ steps.ver.outputs.rune_reset }}
-      rune_version: ${{ steps.ver.outputs.rune_version }}
-      rune_suffix: ${{ steps.ver.outputs.rune_suffix }}
-      rune_tag: ${{ steps.ver.outputs.rune_tag }}
-      rune_upstream_tag: ${{ steps.ver.outputs.rune_upstream_tag }}
-      rune_upstream_rev: ${{ steps.ver.outputs.rune_upstream_rev }}
-      rune_rev: ${{ steps.ver.outputs.rune_rev }}
     steps:
-      # scripts/rune-source.sh needs rune.env beside it; the CLI resolver only
-      # uses the GitHub API.
-      - name: Checkout resolve inputs
+      - name: Checkout
         uses: actions/checkout@v7
-        with:
-          sparse-checkout: |
-            scripts
-            rune.env
-          sparse-checkout-cone-mode: false
 
       - name: Resolve versions and release state
         id: ver
@@ -92,7 +78,6 @@ jobs:
           EVENT: ${{ github.event_name }}
           INPUT_TARGET: ${{ inputs.target }}
           INPUT_TAG: ${{ inputs.upstream_tag }}
-          INPUT_RUNE_TAG: ${{ inputs.opencode_rune_tag }}
           INPUT_SUFFIX: ${{ inputs.version_suffix }}
           INPUT_FORCE: ${{ inputs.force }}
         run: |
@@ -104,7 +89,7 @@ jobs:
             *) echo "unsupported event: $EVENT" >&2; exit 1 ;;
           esac
           case "$TARGET" in
-            cli|rune|all) ;;
+            cli|native|all) ;;
             *) echo "unsupported target: $TARGET" >&2; exit 1 ;;
           esac
 
@@ -122,15 +107,6 @@ jobs:
           CLI_PTY_NAME=""
           CLI_PTY_VER=""
           CLI_BUN_PTY_VER=""
-
-          RUNE_SHOULD_BUILD=false
-          RUNE_RESET=false
-          RUNE_VERSION=""
-          RUNE_SUFFIX="$SUFFIX"
-          RUNE_RELEASE_TAG=""
-          RUNE_UPSTREAM_TAG=""
-          RUNE_UPSTREAM_REV=""
-          RUNE_REV=""
 
           # An existing release is only replaced by an explicit manual force
           # rebuild of the same version. Scheduled and plain manual runs skip it.
@@ -189,18 +165,6 @@ jobs:
             CLI_RESET="$RESET"
           fi
 
-          if [ "$TARGET" = "rune" ] || [ "$TARGET" = "all" ]; then
-            RESOLVED="$(OPENCODE_RUNE_TAG="$INPUT_RUNE_TAG" bash scripts/rune-source.sh)"
-            eval "$RESOLVED"
-            RUNE_VERSION="$RUNE_APP_VERSION"
-            RUNE_UPSTREAM_TAG="$OPENCODE_RUNE_TAG"
-            RUNE_UPSTREAM_REV="$OPENCODE_RUNE_REV"
-            RUNE_RELEASE_TAG="rune-v${RUNE_APP_VERSION}-android-r${SUFFIX}"
-            decide_release "$RUNE_RELEASE_TAG"
-            RUNE_SHOULD_BUILD="$SHOULD_BUILD"
-            RUNE_RESET="$RESET"
-          fi
-
           {
             echo "cli_should_build=$CLI_SHOULD_BUILD"
             echo "cli_reset=$CLI_RESET"
@@ -213,19 +177,117 @@ jobs:
             echo "cli_pty_package=$CLI_PTY_NAME"
             echo "cli_pty_version=$CLI_PTY_VER"
             echo "cli_bun_pty_version=$CLI_BUN_PTY_VER"
-            echo "rune_should_build=$RUNE_SHOULD_BUILD"
-            echo "rune_reset=$RUNE_RESET"
-            echo "rune_version=$RUNE_VERSION"
-            echo "rune_suffix=$RUNE_SUFFIX"
-            echo "rune_tag=$RUNE_RELEASE_TAG"
-            echo "rune_upstream_tag=$RUNE_UPSTREAM_TAG"
-            echo "rune_upstream_rev=$RUNE_UPSTREAM_REV"
-            echo "rune_rev=$RUNE_REV"
           } >> "$GITHUB_OUTPUT"
 
           echo "target=$TARGET"
           echo "cli: should_build=$CLI_SHOULD_BUILD reset=$CLI_RESET tag=$CLI_RELEASE_TAG"
-          echo "rune: should_build=$RUNE_SHOULD_BUILD reset=$RUNE_RESET tag=$RUNE_RELEASE_TAG"
+
+  resolve-native:
+    # Native resolution is a separate job on purpose: scripts/native-source.sh
+    # fails when upstream drops the `Bundled server:` line from a release body,
+    # and that failure must not skip the CLI build. The two targets are
+    # independent, exactly like their build jobs.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      native_should_build: ${{ steps.ver.outputs.native_should_build }}
+      native_reset: ${{ steps.ver.outputs.native_reset }}
+      native_tag: ${{ steps.ver.outputs.native_tag }}
+      native_version: ${{ steps.ver.outputs.native_version }}
+      native_suffix: ${{ steps.ver.outputs.native_suffix }}
+      native_server_version: ${{ steps.ver.outputs.native_server_version }}
+      native_release_tag: ${{ steps.ver.outputs.native_release_tag }}
+    steps:
+      # Only the resolver script is needed; it reads the upstream release body.
+      - name: Checkout resolve inputs
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            scripts
+          sparse-checkout-cone-mode: false
+
+      - name: Resolve native version and release state
+        id: ver
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          INPUT_TARGET: ${{ inputs.target }}
+          INPUT_NATIVE_TAG: ${{ inputs.native_tag }}
+          INPUT_SUFFIX: ${{ inputs.version_suffix }}
+          INPUT_FORCE: ${{ inputs.force }}
+        run: |
+          set -euo pipefail
+
+          case "$EVENT" in
+            schedule) TARGET=all ;;
+            workflow_dispatch) TARGET="${INPUT_TARGET:-all}" ;;
+            *) echo "unsupported event: $EVENT" >&2; exit 1 ;;
+          esac
+          case "$TARGET" in
+            cli|native|all) ;;
+            *) echo "unsupported target: $TARGET" >&2; exit 1 ;;
+          esac
+
+          SUFFIX="${INPUT_SUFFIX:-1}"
+          case "$SUFFIX" in ''|*[!0-9]*|0) echo "version_suffix must be a positive integer" >&2; exit 1 ;; esac
+
+          NATIVE_SHOULD_BUILD=false
+          NATIVE_RESET=false
+          NATIVE_TAG=""
+          NATIVE_VERSION=""
+          NATIVE_SUFFIX="$SUFFIX"
+          NATIVE_SERVER_VERSION=""
+          NATIVE_RELEASE_TAG=""
+
+          # Same force policy as the CLI resolver: only an explicit manual force
+          # replaces an existing release.
+          decide_release() {
+            tag="$1"
+            if gh release view "$tag" >/dev/null 2>&1; then
+              if [ "$EVENT" = "workflow_dispatch" ] && [ "$INPUT_FORCE" = "true" ]; then
+                echo "manual force: will delete existing release $tag"
+                SHOULD_BUILD=true
+                RESET=true
+              else
+                echo "release $tag already exists, skipping"
+                SHOULD_BUILD=false
+                RESET=false
+              fi
+            else
+              SHOULD_BUILD=true
+              RESET=false
+            fi
+          }
+
+          if [ "$TARGET" = "native" ] || [ "$TARGET" = "all" ]; then
+            # Resolves the newest cli-rs-v* tag and the server version its
+            # release body announces. The npm fallback stays off here: a wrong
+            # server floor would publish a deb that installs against an
+            # incompatible `opencode`.
+            SRC="$(NATIVE_TAG="$INPUT_NATIVE_TAG" bash scripts/native-source.sh)" || exit 1
+            eval "$SRC"
+            # The native tag always carries its revision: unlike the CLI, every
+            # package build is an explicit -rN, so rev 1 and rev N never share
+            # a tag.
+            NATIVE_RELEASE_TAG="native-v${NATIVE_VERSION}-android-r${SUFFIX}"
+            decide_release "$NATIVE_RELEASE_TAG"
+            NATIVE_SHOULD_BUILD="$SHOULD_BUILD"
+            NATIVE_RESET="$RESET"
+          fi
+
+          {
+            echo "native_should_build=$NATIVE_SHOULD_BUILD"
+            echo "native_reset=$NATIVE_RESET"
+            echo "native_tag=$NATIVE_TAG"
+            echo "native_version=$NATIVE_VERSION"
+            echo "native_suffix=$NATIVE_SUFFIX"
+            echo "native_server_version=$NATIVE_SERVER_VERSION"
+            echo "native_release_tag=$NATIVE_RELEASE_TAG"
+          } >> "$GITHUB_OUTPUT"
+
+          echo "target=$TARGET"
+          echo "native: should_build=$NATIVE_SHOULD_BUILD reset=$NATIVE_RESET tag=$NATIVE_RELEASE_TAG"
 
   build-cli:
     needs: resolve
@@ -243,15 +305,14 @@ jobs:
       bun_pty_version: ${{ needs.resolve.outputs.cli_bun_pty_version }}
       reset: ${{ needs.resolve.outputs.cli_reset == 'true' }}
 
-  build-rune:
-    needs: resolve
-    if: needs.resolve.outputs.rune_should_build == 'true'
-    uses: ./.github/workflows/build-rune.yml
+  build-native:
+    needs: resolve-native
+    if: needs.resolve-native.outputs.native_should_build == 'true'
+    uses: ./.github/workflows/build-native.yml
     with:
-      version: ${{ needs.resolve.outputs.rune_version }}
-      suffix: ${{ needs.resolve.outputs.rune_suffix }}
-      tag: ${{ needs.resolve.outputs.rune_tag }}
-      upstream_tag: ${{ needs.resolve.outputs.rune_upstream_tag }}
-      upstream_rev: ${{ needs.resolve.outputs.rune_upstream_rev }}
-      rune_rev: ${{ needs.resolve.outputs.rune_rev }}
-      reset: ${{ needs.resolve.outputs.rune_reset == 'true' }}
+      native_tag: ${{ needs.resolve-native.outputs.native_tag }}
+      native_version: ${{ needs.resolve-native.outputs.native_version }}
+      server_version: ${{ needs.resolve-native.outputs.native_server_version }}
+      version_suffix: ${{ needs.resolve-native.outputs.native_suffix }}
+      release_tag: ${{ needs.resolve-native.outputs.native_release_tag }}
+      force: ${{ needs.resolve-native.outputs.native_reset == 'true' }}

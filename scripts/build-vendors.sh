@@ -21,9 +21,13 @@
 #   --publish   upload rebuilt natives to the vendors release and commit the
 #               updated manifest (CI; default: off). --commit is an alias.
 #   --vendors   all (default), libopentui, pty, or comma combos (also: VENDORS=)
-# Env: REPO_ROOT, OUT, WORK, OPENTUI_VERSION (0.7.0), BUN_PTY_VERSION (0.4.11),
-#      NDK_DIR (/opt/android-ndk), ANDROID_API (29),
-#      VENDORS_RELEASE_TAG (vendors), GH_TOKEN (release upload/download).
+# Env: REPO_ROOT, OUT, WORK, OUT_LIB ($OUT/libopentui.so), OPENTUI_VERSION
+#      (0.7.0), BUN_PTY_VERSION (0.4.11), NDK_DIR (/opt/android-ndk),
+#      ANDROID_API (29), VENDORS_RELEASE_TAG (vendors), GH_TOKEN (release
+#      upload/download).
+# OUT_LIB is the staging destination of the libopentui copy. It defaults to
+# $OUT/libopentui.so, so one checkout can stage two OpenTUI versions (the CLI
+# and the native build) side by side without overwriting each other.
 set -euo pipefail
 
 case "${BASH_SOURCE[0]}" in
@@ -72,6 +76,12 @@ case "$FORCE" in
     1|true|yes|TRUE|YES) FORCE=1 ;;
     *) FORCE=0 ;;
 esac
+
+# Staging destination for libopentui. Resolved after option parsing so that
+# --out also moves the default, and left untouched for callers that pass OUT_LIB.
+OUT_LIB="${OUT_LIB:-}"
+[ -n "$OUT_LIB" ] || OUT_LIB="$OUT/libopentui.so"
+export OUT_LIB
 
 WANT_LIB=0
 WANT_PTY=0
@@ -158,6 +168,10 @@ if [ "$PLAN" = 1 ]; then
 fi
 
 mkdir -p "$OUT"
+# No `dirname`: the --force test runs this with a PATH that holds mkdir only.
+case "$OUT_LIB" in
+    */*) mkdir -p "${OUT_LIB%/*}" ;;
+esac
 
 # Toolchain pre-checks: fail fast with a clear message instead of cloning
 # repos for minutes before the build script discovers a missing tool.
@@ -191,14 +205,14 @@ ensure_lib() {
     base="${LIB_FILE##*/}"
     if [ "$FORCE" != 1 ]; then
         if [ -f "$REPO_ROOT/$LIB_FILE" ] && manifest_ok "$REPO_ROOT/$LIB_FILE"; then
-            cp -v "$REPO_ROOT/$LIB_FILE" "$OUT/libopentui.so"
+            cp -v "$REPO_ROOT/$LIB_FILE" "$OUT_LIB"
             echo "libopentui ${OPENTUI_VERSION}: vendored"
             return 0
         fi
         fetch_native "$LIB_FILE" || rc=$?
         case "$rc" in
             0)
-                cp -v "$REPO_ROOT/$LIB_FILE" "$OUT/libopentui.so"
+                cp -v "$REPO_ROOT/$LIB_FILE" "$OUT_LIB"
                 echo "libopentui ${OPENTUI_VERSION}: fetched from the vendors release"
                 return 0
                 ;;
@@ -214,6 +228,15 @@ ensure_lib() {
     bash "$SCRIPT_DIR/build-libopentui-ci.sh"
     bash "$SCRIPT_DIR/check-elf.sh" --no-glibc --no-musl --no-errno-location --arch aarch64 "$OUT/libopentui.so"
     cp -v "$OUT/libopentui.so" "$REPO_ROOT/$LIB_FILE"
+    # build-libopentui-ci.sh always writes $OUT/libopentui.so; move it to the
+    # requested destination so a driven run leaves no stray CLI copy behind.
+    built_path="$(cd "$OUT" && pwd)/libopentui.so"
+    staged_dir="${OUT_LIB%/*}"
+    [ "$staged_dir" != "$OUT_LIB" ] || staged_dir="."
+    staged_path="$(cd "$staged_dir" && pwd)/${OUT_LIB##*/}"
+    if [ "$staged_path" != "$built_path" ]; then
+        mv -v "$built_path" "$OUT_LIB"
+    fi
     sha="$(sha256sum "$REPO_ROOT/$LIB_FILE" | awk '{print $1}')"
     printf '%s  %s\n' "$sha" "$base" > "$OUT/$base.sha256"
     upsert_manifest "$sha" "$base"

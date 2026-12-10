@@ -130,11 +130,10 @@ socket root at `$TMPDIR`. No daemon cross-compile happens anymore, and
 
 ## 5. Maintenance
 
-`.github/workflows/build-daily.yml` is the scheduler for both builds. Both the CLI and
-the Rune GUI are checked four times daily at 00:00, 06:00, 12:00 & 18:00 UTC (plus
-manual). Each target is skipped when its release exists; a manual dispatch replaces it
-only with `force` checked. The builds themselves are the
-reusable `build-cli.yml` and `build-rune.yml` workflows.
+`.github/workflows/build-daily.yml` is the scheduler for both builds
+(`build-cli.yml` and `build-native.yml`). It is checked four times daily at
+00:00, 06:00, 12:00 & 18:00 UTC (plus manual). Each target is skipped when
+its release exists; a manual dispatch replaces it only with `force` checked.
 
 CLI pipeline: resolve latest `v2.*` → skip if release exists → pin host Bun from upstream
 `packageManager` + pty/bun-pty versions from `packages/core/package.json` →
@@ -142,6 +141,13 @@ verify Bun android base exists → clone/patch/install → patch loader →
 build lib (Zig 0.16 + NDK r28) + build librust_pty (cargo + NDK r28) → verify bionic
 (no `__errno_location`, no `libc.so.6`) → package zip/deb/pacman + SHA256SUMS
 → release.
+
+Native pipeline: resolve the newest `cli-rs-v*` tag and its bundled server
+version → fetch and patch the client (vendored `opentui`/`opentui-sys`) →
+collect third-party notices → `cargo build --profile dist` for
+`aarch64-linux-android`
+→ ELF gate → package zip/deb/pacman + SHA256SUMS → release → dispatch the APT
+repository update.
 Known future breakage: opentui chunk rewrites (loader patch asserts anchors),
 `v2-android.patch` drift (fails loudly), Bun dropping the android base asset
 (pre-checked with a clear error).

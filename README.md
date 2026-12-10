@@ -4,13 +4,13 @@
 [![build](https://github.com/GeneralKaos666/opencode-android/actions/workflows/build-daily.yml/badge.svg)](https://github.com/GeneralKaos666/opencode-android/actions/workflows/build-daily.yml)
 
 Native Android/aarch64 builds of OpenCode for Termux. There is no proot,
-no glibc, and no emulation. Two packages are built from this repository:
+no glibc, and no emulation. This repository builds two packages:
 
-- `opencode`: the OpenCode v2 terminal UI. One self-contained binary with
-  the renderer and PTY natives embedded.
-- `opencode-rune`: the optional OpenCode (Rune) desktop GUI, an X11 client
-  of Termux:X11. It is a front end only: it ships no server and needs
-  `opencode`'s local service. See [`docs/rune.md`](docs/rune.md).
+- `opencode`: the OpenCode v2 server, CLI and TypeScript TUI. One
+  self-contained binary with the renderer and PTY natives embedded.
+- `opencode-native`: the Rust TUI client from upstream `packages/cli-rs`.
+  It runs against `opencode` and links the OpenTUI shared library. See
+  [`docs/native.md`](docs/native.md).
 
 ![opencode TUI running on Termux](assets/demo.gif)
 
@@ -32,12 +32,6 @@ opencode              # start the TUI
 The installer registers a signed package repository, installs `opencode`,
 and puts the command on `$PATH`. Later updates arrive through `pkg upgrade`.
 
-Want the GUI as well? It is not a standalone app. It connects to the local
-service from `opencode`, and its package depends on `opencode`. Run
-`pkg install opencode-rune`, start the service with
-`opencode serve --service`, then launch the GUI. See
-[Rune GUI](#rune-gui-termuxx11).
-
 ## Requirements
 
 - Termux from [F-Droid](https://f-droid.org/packages/com.termux/) or
@@ -52,13 +46,6 @@ service from `opencode`, and its package depends on `opencode`. Run
   fallback), and your provider's API endpoints at runtime.
 - No root. The installer fetches `curl` if needed. The package pulls in
   `ripgrep` and `libc++` automatically.
-
-For the Rune GUI only, you also need a display: a Wayland session (Plasma on
-Termux) or Termux:X11 with Vulkan through lavapipe
-(`mesa-vulkan-icd-swrast`). The GUI package declares those dependencies and
-also depends on `opencode`, so apt installs the TUI with it. Start
-`opencode`'s local service (`opencode serve --service`) before launching the
-GUI.
 
 ## Install
 
@@ -102,7 +89,7 @@ To make this repository win regardless of the other version, pin it:
 ```sh
 mkdir -p "$PREFIX/etc/apt/preferences.d"
 cat > "$PREFIX/etc/apt/preferences.d/opencode-android.pref" <<'EOF'
-Package: opencode opencode-rune
+Package: opencode
 Pin: release o=opencode-android
 Pin-Priority: 1001
 EOF
@@ -128,9 +115,8 @@ pkg update
 pkg upgrade
 ```
 
-`pkg upgrade` updates `opencode`, `opencode-rune` if installed, and the
-rest of your packages. The installer sets up the repository for you. To
-redo that setup by hand:
+`pkg upgrade` updates `opencode` and the rest of your packages. The installer
+sets up the repository for you. To redo that setup by hand:
 
 ```sh
 curl -fsSL https://generalkaos666.github.io/opencode-android/opencode-android.gpg \
@@ -146,8 +132,7 @@ The repository is published from every `*-android` release by
 [`apt/README.md`](apt/README.md). `InRelease` is signed with
 `0212C5C1A9B09BE76DEC928E83F5DEDF46D11B7F`
 (`opencode-android <noreply@example.com>`). It keeps the newest deb of each
-package independently, so a Rune release does not evict the TUI package, or
-the other way round.
+package independently.
 
 Existing `opencode2` installs migrate automatically: `opencode` declares
 `Breaks: opencode2` and `Replaces: opencode2`, so `pkg upgrade` removes the old
@@ -180,11 +165,7 @@ Package install (the default):
 pkg uninstall opencode    # or: apt remove opencode
 ```
 
-This removes the package-owned wrapper and binary. Remove the GUI separately:
-
-```sh
-pkg uninstall opencode-rune
-```
+This removes the package-owned wrapper and binary.
 
 Remove the repository as well, including the optional pin from the warning
 above:
@@ -204,48 +185,38 @@ rm -rf "$PREFIX/libexec/opencode"
 rm -f  "$PREFIX/share/doc/opencode/LICENSE"
 ```
 
-## Rune GUI (Wayland or Termux:X11)
+## Rust TUI (`opencode-native`)
 
-`opencode-rune` is the OpenCode (Rune) desktop client. It runs inside a
-Wayland session (for example Plasma on Termux) or as an X11 client of
-`termux-x11`, without proot or glibc. It is an add-on, not a standalone
-app: it has no server of its own and uses the local service from
-`opencode`.
+`opencode-native` is OpenCode's Rust terminal client, built from upstream
+`packages/cli-rs`. It is a client, not a server and not a GUI: it talks to
+the `opencode` server, uses the same provider login, and links the Android
+OpenTUI shared library at the version the fetched client pins (0.9.15 today;
+see [the OpenTUI pin](docs/native.md#the-opentui-pin)).
+
+**Not published yet:** no `opencode-native` release exists, so no deb is on
+the APT repository yet. The install command below is for when it ships; see
+the [verification status](docs/native.md#verification-status).
 
 ```sh
-pkg install opencode-rune    # pulls in opencode from the same repo
-opencode-rune                # from the Plasma Wayland session
-# or, on an X11 desktop:
-termux-x11 :0 &              # or open the Termux:X11 app; display :0
-opencode-rune
+pkg install opencode-native
 ```
 
-`pkg install opencode-rune` pulls in `opencode` automatically. If no
-service is running, the GUI starts `opencode serve --service` itself;
-starting it first is optional.
+The package depends on `opencode` at or above the bundled server version,
+and on `bun`, so `pkg` installs the server and Bun automatically. Bun is
+required for TypeScript TUI plugins; plain script plugins work without it.
+Start the client with `opencode-native` in any project. `opencode` remains
+the server, login and CLI command.
 
-The wrapper picks the display at launch: Wayland when a compositor socket
-is reachable, otherwise X11 on display `:0`. Sockets are searched in
-`$XDG_RUNTIME_DIR`, `$PREFIX/tmp` and `/tmp`, since Termux KWin publishes
-them under `$PREFIX/tmp`. Both sessions pin lavapipe: Termux KWin exposes
-no `zwp_linux_dmabuf_v1`, so the Adreno driver cannot present through
-Wayland, and SwiftShader's ICD crashes during adapter enumeration. Override
-with `VK_ICD_FILENAMES`. It connects to Termux's registered OpenCode service
-(`$XDG_STATE_HOME/opencode/service-android-termux.json`). The deb ships a
-desktop entry and the upstream icon set, so the app also appears in the
-launcher.
+Build commands, pinning, limitations and troubleshooting are in
+[`docs/native.md`](docs/native.md).
 
-Rune releases use tags like `rune-v<version>-android-r<rev>`. The
-[`build-daily.yml`](.github/workflows/build-daily.yml) scheduler checks
-the latest `anomalyco/opencode-rune` tag four times a day (00:00, 06:00,
-12:00 and 18:00 UTC, same checks as the CLI) and on `workflow_dispatch`, then calls the reusable
-[`build-rune.yml`](.github/workflows/build-rune.yml) only when that release
-is missing or a manual force rebuild is requested.
-It takes the framework rev from that tag's `Cargo.toml`, so both sources
-move together. The package version is the tag without `v`, for example
-`0.0.0-dev-537`, with Debian epoch `1` so it upgrades the older `0.1.0`
-packages. Patches, build steps and known gaps are in
-[`docs/rune.md`](docs/rune.md).
+## GUI (moved to its own repository)
+
+The OpenCode desktop GUI now lives in
+[`GeneralKaos666/opencode-rune-android`](https://github.com/GeneralKaos666/opencode-rune-android).
+That repository is private and archival. This repository no longer builds or
+publishes the GUI: the APT index stops listing `opencode-rune` at its next
+publish, so update it from the new repository instead.
 
 ## Installer options
 
@@ -306,19 +277,6 @@ under `$TMPDIR`, not `/tmp`. Android does not let a non-root app write to
 `pkg install ripgrep libc++`. The package normally pulls these in
 automatically.
 
-**`opencode-rune` does not open a window or reports no Vulkan device.**
-Check which session the wrapper picked. In a Wayland session the loader
-uses the device Vulkan driver; on X11 start the display first
-(`termux-x11 :0 &`, display `:0`) and install `mesa-vulkan-icd-swrast`,
-because lavapipe is the only ICD that exposes the X11 surface extensions.
-The wrapper sets `DISPLAY`, `WGPU_BACKEND=vulkan` and `VK_ICD_FILENAMES`
-only on the X11 path.
-
-**`opencode-rune` cannot reach its server.** The GUI is not standalone and
-has no bundled server. Install `opencode`, then start its service with
-`opencode serve --service`. Check
-`$XDG_STATE_HOME/opencode/service-android-termux.json`.
-
 **Provider login fails.** The installer and package repository need
 `generalkaos666.github.io`, `raw.githubusercontent.com` and `github.com`.
 After that, `opencode auth login` reaches your provider's own API
@@ -330,14 +288,14 @@ frames and file watching with no provider auth needed.
 
 ## Releases
 
-TUI releases are built four times a day (00:00, 06:00, 12:00 and 18:00
-UTC) from the latest stable upstream `v2.*` tag
+`opencode` releases are built four times a day (00:00, 06:00, 12:00 and
+18:00 UTC) from the latest stable upstream `v2.*` tag
 ([`anomalyco/opencode`](https://github.com/anomalyco/opencode)), plus
 manual runs. Scheduled runs create a release only when upstream moved. A
 manual run rebuilds the chosen tag. A new revision gets a `-rN` tag, and a
 manual run that replaces an existing revision deletes that release first.
 
-TUI releases use tags like `v<ver>-android` or `v<ver>-android-r<rev>`:
+`opencode` releases use tags like `v<ver>-android` or `v<ver>-android-r<rev>`:
 
 | Artifact | What it is for |
 | --- | --- |
@@ -345,17 +303,6 @@ TUI releases use tags like `v<ver>-android` or `v<ver>-android-r<rev>`:
 | `opencode_<ver>-<rev>_aarch64.deb` | Termux package, also published to the APT repository |
 | `opencode-<ver>-<rev>-aarch64.pkg.tar.xz` | pacman package for direct install |
 | `SHA256SUMS` | Checksums checked by the `--zip` installer |
-
-Rune releases use tags like `rune-v<ver>-android-r<rev>`:
-
-| Artifact | What it is for |
-| --- | --- |
-| `opencode-rune_<ver>-<rev>_aarch64.deb` | Termux package, also published to the APT repository |
-| `opencode-rune-<ver>-<rev>-aarch64.zip` | Direct download (wrapper plus `opencode-desktop`) |
-| `opencode-rune-<ver>-<rev>-SHA256SUMS` | Checksums for the deb and zip |
-
-Rune releases are created with `--latest=false`, so the newest `opencode`
-release stays GitHub's Latest release.
 
 ## How it works
 
@@ -377,12 +324,6 @@ release stays GitHub's Latest release.
   r28, published per version, and swapped into bun-pty's slot before the
   build because bun-pty ships no Android prebuild. The wrapper sets
   `LD_LIBRARY_PATH` for `libc++_shared.so`.
-- GUI: `opencode-rune` is a Rust build of `anomalyco/opencode-rune` at the
-  latest upstream tag, against the `anomalyco/rune` rev declared by that
-  tag's `Cargo.toml`. Its Ghostty terminal crate is built for the Android
-  ABIs. Patches teach winit and wgpu to use X11 instead of the NativeActivity
-  backend, enable `arboard` for X11, and preload a shim that raises Bionic's
-  pthread TLS key limit. See [`docs/rune.md`](docs/rune.md).
 
 The full build story is in [`docs/REPORT.md`](docs/REPORT.md).
 
@@ -398,9 +339,10 @@ bash tests/run.sh install          # one suite
 ```
 
 Suites cover `install.sh`, `package.sh`, the shipped wrapper,
-`apt-repo.sh`, and the GUI and native cache: `rune-source`, `rune-deps`,
-`vendor`, `fetch-vendors`, `build-vendors` and `archive-vendors`. CI runs them
-on every push and pull request
+`apt-repo.sh`, the repository layout, the native cache (`repo`, `vendor`,
+`fetch-vendors`, `build-vendors`, `archive-vendors`) and the native client
+(`native-source`, `native-fetch`, `native-package`, `native-wrapper`). CI
+runs them on every push and pull request
 ([`.github/workflows/tests.yml`](.github/workflows/tests.yml)). See
 [`tests/README.md`](tests/README.md) for details.
 
@@ -427,11 +369,14 @@ make lint               # shellcheck, plus actionlint if installed
 make check-vendor       # manifest checksums and ELF gates for vendor/
 make vendors            # verify the vendor cache, stage natives into out/
 make package UPSTREAM_TAG=v2.4.5   # zip/deb/pacman from a prebuilt CLI
-make rune               # fetch latest Rune tag, build the GUI
-make package-rune       # deb/zip from out/rune/opencode-desktop
 make apt-repo           # signed APT repo from out/*.deb (SIGN=0 skips gpg)
 make clean              # remove work/, out/, upstream/, dist/, apt-repo/
 ```
+
+`opencode-native` has its own stages: `scripts/fetch-native.sh`,
+`scripts/build-native.sh`, then `make package-native`. See
+[`docs/native.md`](docs/native.md) for the required NDK, Rust toolchain and
+version variables.
 
 `make package` needs the CI-built CLI at
 `dist/cli/cli-linux-arm64-android/bin/opencode`. Override the workspace with
@@ -470,23 +415,6 @@ the toolchain entirely. See
 [`.github/workflows/build-daily.yml`](.github/workflows/build-daily.yml)
 and [`vendor/README.md`](vendor/README.md).
 
-The Rune GUI builds with `make rune`, which resolves the latest upstream
-tag, takes the framework rev from its `Cargo.toml`, clones and patches both
-sources, then runs `cargo build --target aarch64-linux-android`. Set
-`OPENCODE_RUNE_TAG` (and optionally `OPENCODE_RUNE_REV` or `RUNE_REV`) to
-pin a build. Package it with `make package-rune`. CI runs both from
-[`.github/workflows/build-daily.yml`](.github/workflows/build-daily.yml),
-which calls the reusable `build-cli.yml` and `build-rune.yml` workflows. You
-need Android NDK r28b, Zig 0.17.x (for the Ghostty VT build script), Rust
-with the Android target, and the crate checksum in `rune.env`. Scheduled
-builds follow tags automatically. The app's `Cargo.toml` pins every Rune
-crate to the tag's framework rev, so `scripts/fetch-rune.sh` rewrites those
-lines to the sibling `../rune` checkout instead of keeping them in a patch;
-an unknown Rune crate fails the fetch loudly. If upstream changes the
-patched source context, regenerate `patches/` and raise
-`RUNE_VERSION_SUFFIX` for a rebuild. Full steps are in
-[`docs/rune.md`](docs/rune.md).
-
 ## Repository size
 
 Compiled natives live on the `vendors` GitHub release. The APT pool is a
@@ -523,10 +451,7 @@ This project builds on the work of many:
   it segfaults the server on some project trees.
 - [**Zig**](https://ziglang.org) and the
   [**Android NDK**](https://developer.android.com/ndk): cross-compiling the
-  renderer, PTY and Rune natives for bionic.
-- [**anomalyco/rune**](https://github.com/anomalyco/rune) and
-  [**anomalyco/opencode-rune**](https://github.com/anomalyco/opencode-rune):
-  the GUI framework and desktop client packaged as `opencode-rune`.
+  renderer and PTY natives for bionic.
 - **The Termux community**: the packages, ports and notes that make native
   builds like this possible.
 

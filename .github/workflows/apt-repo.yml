@@ -84,11 +84,51 @@ jobs:
           REPO="$GITHUB_REPOSITORY"
           mkdir -p "$RUNNER_TEMP/debs"
           cd "$RUNNER_TEMP/debs" || exit 1
+          # Which packages may be skipped depends on the index that is live
+          # *now*: this publish replaces the branch, so read it first. A
+          # package already published must never disappear; a package that was
+          # never published (opencode-native before its first release) is not
+          # allowed to block the others.
+          PUBLISHED=""
+          INDEX_PATH="dists/stable/main/binary-aarch64/Packages"
+          PKG_INDEX="refs/remotes/origin/$PAGES_BRANCH:$INDEX_PATH"
+          # --exit-code: 0 = branch exists, 2 = no matching refs (absent),
+          # anything else (128 for transport/auth) must abort. Suppressing the
+          # status would turn an unreachable remote into "no published index"
+          # and let a publish drop every package it could not see. stderr is
+          # kept for the abort branch only: auth, DNS and dead-remote failures
+          # read very differently and the exit code alone does not say which.
+          ls_err=""
+          ls_rc=0
+          ls_err=$(git -C "$GITHUB_WORKSPACE/src" ls-remote --exit-code --heads \
+            origin "$PAGES_BRANCH" 2>&1 >/dev/null) || ls_rc=$?
+          case "$ls_rc" in
+            0)
+              git -C "$GITHUB_WORKSPACE/src" fetch --quiet --depth 1 origin \
+                "refs/heads/$PAGES_BRANCH:refs/remotes/origin/$PAGES_BRANCH" ||
+                { echo "cannot fetch $PAGES_BRANCH" >&2; exit 1; }
+              git -C "$GITHUB_WORKSPACE/src" cat-file -e "$PKG_INDEX" 2>/dev/null ||
+                { echo "branch $PAGES_BRANCH exists but $INDEX_PATH is missing; the index layout may have changed (dist/component/arch)" >&2; exit 1; }
+              PUBLISHED="$(git -C "$GITHUB_WORKSPACE/src" show "$PKG_INDEX" |
+                sed -n 's/^Package:[[:space:]]*//p' | sort -u)"
+              ;;
+            2)
+              echo "::notice::no published index yet ($PAGES_BRANCH branch is absent)"
+              ;;
+            *)
+              [ -n "$ls_err" ] && printf '%s\n' "$ls_err" >&2
+              echo "cannot read $PAGES_BRANCH from origin (git ls-remote exit $ls_rc); refusing to treat it as absent" >&2
+              exit 1
+              ;;
+          esac
+          echo "published packages: ${PUBLISHED:-<none>}"
           # The branch is rebuilt with --keep 1 *per package* (scripts/apt-repo.sh
-          # prune), so every publish must carry one deb per package. opencode and
-          # the opencode-rune GUI are released independently. A single-tag dispatch
-          # starts with that tag, then fills in the newest deb of each other
-          # package; otherwise collect the newest release of each.
+          # prune), so every publish must carry one deb per package that stays
+          # in the index. opencode and opencode-native are released
+          # independently (CLI tags <upstream>-android[-rN], native tags
+          # native-v<version>-android-rN). A single-tag dispatch starts with
+          # that tag, then fills in the newest deb of each other package;
+          # otherwise collect the newest release of each.
           tags="$(gh release list --repo "$REPO" --limit 200 \
             --json tagName,publishedAt \
             --jq 'sort_by(.publishedAt) | reverse | .[].tagName')"
@@ -96,26 +136,47 @@ jobs:
             echo "publishing single tag: $INPUT_TAG"
             gh release download "$INPUT_TAG" --repo "$REPO" --pattern '*.deb' --clobber
           fi
-          found=0
-          for pkg in opencode opencode-rune; do
+          # Per package: the dispatch's deb wins, then the newest release that
+          # carries it. Only a package that is already published is mandatory
+          # from there; an unpublished one is skipped (bootstrap) so the first
+          # release of a new package (or opencode-native before it exists) does
+          # not freeze the index. A published package found nowhere aborts with
+          # its name instead of producing a partial index.
+          PACKAGES="opencode opencode-native"
+          for pkg in $PACKAGES; do
             if ls "${pkg}_"*.deb >/dev/null 2>&1; then
-              echo "package $pkg from $INPUT_TAG"
-              found=$((found + 1))
+              echo "package $pkg from the dispatch release"
               continue
             fi
+            from=""
             for tag in $tags; do
               case "$tag" in
                 *-android|*-android-r[0-9]*) ;;
                 *) continue ;;
               esac
               if gh release download "$tag" --repo "$REPO" --pattern "${pkg}_*.deb" --clobber 2>/dev/null; then
-                echo "package $pkg from $tag"
-                found=$((found + 1))
+                from="$tag"
                 break
               fi
             done
+            if [ -n "$from" ]; then
+              echo "package $pkg from $from"
+              continue
+            fi
+            if grep -qxF "$pkg" <<< "$PUBLISHED"; then
+              echo "no release carries a .deb for published package ${pkg}; refusing to publish an index without it" >&2
+              exit 1
+            fi
+            echo "::notice::skipping ${pkg}: not in the published index and no release carries a .deb for it"
           done
-          [ "$found" -gt 0 ] || { echo "no *-android releases carry a .deb" >&2; exit 1; }
+          # Every listed package might be unpublished with no release carrying
+          # a deb (a fresh repo, or a typo in the release tags). apt-repo.sh
+          # requires at least one deb; name the cause instead of letting a raw
+          # `ls`/glob failure stand in for it.
+          if ! ls ./*.deb >/dev/null 2>&1; then
+            echo "no release carries a .deb for any listed package (${PACKAGES}); nothing to publish" >&2
+            exit 1
+          fi
           ls ./*.deb
 
       - name: Regenerate repository metadata
