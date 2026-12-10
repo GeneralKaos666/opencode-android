@@ -193,9 +193,10 @@ the `opencode` server, uses the same provider login, and links the Android
 OpenTUI shared library at the version the fetched client pins (0.9.15 today;
 see [the OpenTUI pin](docs/native.md#the-opentui-pin)).
 
-**Not published yet:** no `opencode-native` release exists, so no deb is on
-the APT repository yet. The install command below is for when it ships; see
-the [verification status](docs/native.md#verification-status).
+**Preview:** `opencode-native` is published as `0.1.0~preview.4-2` in the same
+signed APT repository and on GitHub Releases. A live TUI session on a device is
+still being verified; see the
+[verification status](docs/native.md#verification-status).
 
 ```sh
 pkg install opencode-native
