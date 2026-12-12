@@ -1,0 +1,39 @@
+-----BEGIN PGP SIGNED MESSAGE-----
+Hash: SHA512
+
+Origin: opencode-android
+Label: opencode-android
+Suite: stable
+Codename: stable
+Date: Sat, 12 Dec 2026 00:27:20 UTC
+Architectures: aarch64
+Components: main
+Description: OpenCode for Android/Termux
+MD5Sum:
+  742808a7570bd1d4c8a84ab0511bf39e             1560 main/binary-aarch64/Packages
+  d24007d5fca349161460a085158ebc94              766 main/binary-aarch64/Packages.gz
+  ff15200638bdc961be6350e54fa99d98              832 main/binary-aarch64/Packages.xz
+SHA1:
+  f14670e136cd8e02832eb5350a308a0dae50ab8b             1560 main/binary-aarch64/Packages
+  0ceba0aaa4f64a29b3570a9936358a7b7445f275              766 main/binary-aarch64/Packages.gz
+  ea5b29763cef38ff1a535680fd5b2cd6fcf15b16              832 main/binary-aarch64/Packages.xz
+SHA256:
+  433bd25c068ae136440f473c0639239a257b9882dbd4e64c2a1185a88bfc7031             1560 main/binary-aarch64/Packages
+  13f65d698aaee339bfe18963460b99571d15dab23310524ac03dd5f535f66735              766 main/binary-aarch64/Packages.gz
+  63963979746693c3ee39b8e25fce0d355e2dd1e3b8220f63fbd3ec8f9e1d0c5a              832 main/binary-aarch64/Packages.xz
+-----BEGIN PGP SIGNATURE-----
+
+iQIzBAEBCgAdFiEEAhLFwamwm+dt7JKOg/Xe30bRG38FAmsclOgACgkQg/Xe30bR
+G389BBAAlASd1jueMi7FtqonSUFRbE2W4oD71G6YCy97BxyC5It9ysnuO1JGT1HZ
+y7sxnA2UMdoL33nkaq6hn3nFV5DGh3F48HGIxk98pnWkEGNU9Mc/tzLq44hrObod
++nrl8oUmOmkBQ8v421Ve+D9Dyx0cx2IefGi3s+1C7pQZkwNPSrCU/PO9TZ+qOS0l
+ov68iJ6cteZ8ig+JoiSjDqbinimrQXsvNqYvQDthWGhRifel/MJbowuT0g1DeMAj
+udsk+Ox2U+PUzbZb0PhhnPydeWsO2Kjyy/OSYgNgcFFQMEx/2OEfzwlahxsPcfz1
+/j8StqjA0dqqTf9YxVbyFETmTM4cK1NUTgK3+b8wLS7YUwl2TKi4M3aw3LCXTILa
+NtYhKaRKxCtAcFD8i3E9a0MIjddu8ofkSQ/4X/UnSuS7Ks3vd9MrjlMXNO1XTXou
++hSkEZy+G6tP0HIZeFPi+L90P4qlOyQaSRg5JcLjknGBbguC7CPik3fk9wocgAJf
+mrbXPj9dbqn7i7L/Q90zIjCL4fI5aYuxiS3A7xQmr+M/AYoNkL+2oOYLzD2204MW
+WM8n/ySqS4D6O4bzYvD27Y8FkVxUMBNQ6kyzVbnRPoCPICGXhK2w+J8dE6vg06Lz
+Jmm3LFeUpkkfkyrZYyx2Q0Cv0o2Hvbf6U3TodSgPp2T6yoEZq7c=
+=Q7+I
+-----END PGP SIGNATURE-----
