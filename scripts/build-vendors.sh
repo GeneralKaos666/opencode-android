@@ -19,7 +19,8 @@
 #               builds nothing
 #   --force     rebuild even when the local vendor file is present (also: FORCE=1)
 #   --publish   upload rebuilt natives to the vendors release and commit the
-#               updated manifest (CI; default: off). --commit is an alias.
+#               updated manifest through GitHub's signed API (CI; default: off).
+#               --commit is an alias.
 #   --vendors   all (default), libopentui, pty, or comma combos (also: VENDORS=)
 # Env: REPO_ROOT, OUT, WORK, OUT_LIB ($OUT/libopentui.so), OPENTUI_VERSION
 #      (0.7.0), BUN_PTY_VERSION (0.4.11), NDK_DIR (/opt/android-ndk),
@@ -280,32 +281,74 @@ ensure_pty() {
 if [ "$WANT_LIB" = 1 ]; then ensure_lib; fi
 if [ "$WANT_PTY" = 1 ]; then ensure_pty; fi
 
+# Commit only vendor/manifest.txt via the GraphQL createCommitOnBranch
+# mutation. GitHub signs API-created commits with its own key, so the push
+# satisfies required_signatures on protected branches without CI key material.
+publish_manifest_commit() {
+    local headline="$1" repo branch oid payload response commit url
+    repo="${GITHUB_REPOSITORY:-}"
+    if [ -z "$repo" ]; then
+        url="$(git -C "$REPO_ROOT" remote get-url origin 2>/dev/null || true)"
+        case "$url" in
+            git@github.com:*) repo="${url#git@github.com:}" ;;
+            https://github.com/*) repo="${url#https://github.com/}" ;;
+            ssh://git@github.com/*) repo="${url#ssh://git@github.com/}" ;;
+            *)
+                echo "publish: set GITHUB_REPOSITORY or configure a GitHub origin remote" >&2
+                exit 1
+                ;;
+        esac
+        repo="${repo%.git}"
+    fi
+    branch="$(git -C "$REPO_ROOT" symbolic-ref --quiet --short HEAD || true)"
+    if [ -z "$branch" ]; then
+        echo "publish: detached HEAD; cannot commit vendor/manifest.txt to a branch" >&2
+        exit 1
+    fi
+    oid="$(git -C "$REPO_ROOT" rev-parse HEAD)"
+    payload="$(jq -n \
+        --arg repo "$repo" \
+        --arg branch "$branch" \
+        --arg oid "$oid" \
+        --arg headline "$headline" \
+        --rawfile manifest "$REPO_ROOT/vendor/manifest.txt" '
+        {
+          query: "mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid url } } }",
+          variables: {
+            input: {
+              branch: { repositoryNameWithOwner: $repo, branchName: $branch },
+              expectedHeadOid: $oid,
+              message: { headline: $headline },
+              fileChanges: {
+                additions: [
+                  { path: "vendor/manifest.txt", contents: ($manifest | @base64) }
+                ]
+              }
+            }
+          }
+        }')" || {
+        echo "publish: failed to build GraphQL commit payload" >&2
+        exit 1
+    }
+    response="$(printf '%s' "$payload" | gh api graphql --input - 2>&1)" || {
+        echo "publish: GitHub GraphQL commit failed: $response" >&2
+        exit 1
+    }
+    commit="$(printf '%s' "$response" | jq -r '.data.createCommitOnBranch.commit.oid // empty' 2>/dev/null || true)"
+    if [ -z "$commit" ]; then
+        echo "publish: GitHub GraphQL commit failed: $response" >&2
+        exit 1
+    fi
+    echo "committed vendor/manifest.txt as $commit (signed by GitHub)"
+}
+
 if [ "$PUBLISH" = 1 ] && { [ "$BUILT_LIB" = 1 ] || [ "$BUILT_PTY" = 1 ]; }; then
     [ -n "${GH_TOKEN:-}" ] || {
         echo "publish requested but GH_TOKEN is not set" >&2
         exit 1
     }
-    git -C "$REPO_ROOT" config user.name "opencode-android-bot"
-    git -C "$REPO_ROOT" config user.email "opencode-android-bot@users.noreply.github.com"
-    COMMITTED=0
-    if [ "$BUILT_LIB" = 1 ]; then
-        git -C "$REPO_ROOT" add vendor/manifest.txt
-        if git -C "$REPO_ROOT" commit -m "vendor libopentui ${OPENTUI_VERSION} android-aarch64 (CI-built)"; then
-            COMMITTED=1
-        else
-            echo "nothing to commit for libopentui ${OPENTUI_VERSION}"
-        fi
-    fi
-    if [ "$BUILT_PTY" = 1 ]; then
-        git -C "$REPO_ROOT" add vendor/manifest.txt
-        if git -C "$REPO_ROOT" commit -m "vendor rust_pty ${BUN_PTY_VERSION} android-aarch64 (CI-built)"; then
-            COMMITTED=1
-        else
-            echo "nothing to commit for rust_pty ${BUN_PTY_VERSION}"
-        fi
-    fi
-    # Upload only after the manifest pins are committed: a failed upload
-    # leaves the pushed pins untouched, and the next run refetches or rebuilds.
+    # Upload only before publishing the manifest pins: a failed upload leaves
+    # the branch untouched, and the next run refetches or rebuilds.
     if [ "$BUILT_LIB" = 1 ]; then
         gh release upload "$VENDORS_RELEASE_TAG" \
             "$REPO_ROOT/$LIB_FILE" "$OUT/${LIB_FILE##*/}.sha256" --clobber
@@ -314,8 +357,14 @@ if [ "$PUBLISH" = 1 ] && { [ "$BUILT_LIB" = 1 ] || [ "$BUILT_PTY" = 1 ]; }; then
         gh release upload "$VENDORS_RELEASE_TAG" \
             "$REPO_ROOT/$RUSTPTY_SO" "$OUT/${RUSTPTY_SO##*/}.sha256" --clobber
     fi
-    if [ "$COMMITTED" = 1 ]; then
-        git -C "$REPO_ROOT" push
+    if git -C "$REPO_ROOT" diff --quiet HEAD -- vendor/manifest.txt; then
+        echo "nothing to commit for vendor/manifest.txt"
+    else
+        headline="vendor"
+        if [ "$BUILT_LIB" = 1 ]; then headline="$headline libopentui ${OPENTUI_VERSION}"; fi
+        if [ "$BUILT_PTY" = 1 ]; then headline="$headline rust_pty ${BUN_PTY_VERSION}"; fi
+        headline="$headline android-aarch64 (CI-built)"
+        publish_manifest_commit "$headline"
     fi
 fi
 

@@ -124,3 +124,85 @@ run_vendors() {
     assert_failure
     assert_contains "$output" "zig missing"
 }
+
+@test "--publish uploads natives and commits only manifest via signed GraphQL mutation" {
+    local root="$SCRATCH/publish-repo"
+    local bin="$SCRATCH/publish-bin"
+    local ghlog="$SCRATCH/gh.log"
+    local payload="$SCRATCH/graphql.json"
+    mkdir -p "$root/scripts" "$root/vendor" "$root/out" \
+        "$root/ndk/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include" \
+        "$bin"
+    cp "$SCRIPTS/build-vendors.sh" "$root/scripts/build-vendors.sh"
+    cat > "$root/scripts/build-libopentui-ci.sh" <<'EOF'
+#!/usr/bin/env bash
+printf 'built-lib\n' > "$OUT/libopentui.so"
+EOF
+    cat > "$root/scripts/check-elf.sh" <<'EOF'
+#!/usr/bin/env bash
+exit 0
+EOF
+    cat > "$root/scripts/fetch-vendors.sh" <<'EOF'
+#!/usr/bin/env bash
+exit 3
+EOF
+    printf '#!/bin/sh\nexit 0\n' > "$bin/zig"
+    chmod 755 "$bin/zig" "$root/scripts/build-libopentui-ci.sh" \
+        "$root/scripts/check-elf.sh" "$root/scripts/fetch-vendors.sh"
+
+    git init -q -b master "$root"
+    git -C "$root" config user.name test
+    git -C "$root" config user.email test@example.com
+    : > "$root/vendor/manifest.txt"
+    git -C "$root" add vendor/manifest.txt
+    git -C "$root" commit -qm init
+    local base
+    base="$(git -C "$root" rev-parse HEAD)"
+
+    cat > "$bin/gh" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$GH_LOG"
+if [ "${1:-}" = "release" ] && [ "${2:-}" = "upload" ]; then exit 0; fi
+if [ "${1:-}" = "api" ] && [ "${2:-}" = "graphql" ]; then
+    cat > "$GH_PAYLOAD"
+    printf '%s\n' '{"data":{"createCommitOnBranch":{"commit":{"oid":"1111111111111111111111111111111111111111","url":"https://github.com/example/commit"}}}}'
+    exit 0
+fi
+printf 'unexpected gh: %s\n' "$*" >&2
+exit 1
+EOF
+    chmod 755 "$bin/gh"
+
+    run env PATH="$bin:$PATH" GH_TOKEN=dummy GH_LOG="$ghlog" \
+        GH_PAYLOAD="$payload" GITHUB_REPOSITORY=example/repo \
+        REPO_ROOT="$root" OUT="$root/out" WORK="$SCRATCH/publish-work" \
+        NDK_DIR="$root/ndk" OPENTUI_VERSION=9.9.9 BUN_PTY_VERSION=0.4.9 \
+        VENDORS=libopentui VENDORS_BASE_URL="file://$SCRATCH/empty" \
+        "$BASH" "$root/scripts/build-vendors.sh" --publish
+    assert_success
+    assert_contains "$output" "libopentui=built"
+    assert_contains "$output" "committed vendor/manifest.txt as 1111111111111111111111111111111111111111"
+
+    # The signed commit lives on GitHub only; no local commit or push happens.
+    run git -C "$root" rev-parse HEAD
+    assert_contains "$output" "$base"
+    run grep -F "libopentui-9.9.9-android-aarch64.so" "$root/vendor/manifest.txt"
+    assert_success
+    run grep -F "api graphql --input -" "$ghlog"
+    assert_success
+    run grep -F "release upload vendors" "$ghlog"
+    assert_success
+
+    run jq -e --arg repo example/repo --arg branch master --arg oid "$base" \
+        --rawfile manifest "$root/vendor/manifest.txt" '
+        .variables.input.branch.repositoryNameWithOwner == $repo and
+        .variables.input.branch.branchName == $branch and
+        .variables.input.expectedHeadOid == $oid and
+        .variables.input.fileChanges.additions[0].path == "vendor/manifest.txt" and
+        .variables.input.fileChanges.additions[0].contents == ($manifest | @base64) and
+        (.query | contains("createCommitOnBranch")) and
+        .variables.input.message.headline ==
+            "vendor libopentui 9.9.9 android-aarch64 (CI-built)"
+    ' "$payload"
+    assert_success
+}

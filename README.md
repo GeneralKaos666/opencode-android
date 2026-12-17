@@ -398,7 +398,8 @@ A source rebuild needs Zig 0.17 plus NDK r28 for the renderer, or cargo
 plus NDK r28 for `librust_pty`. Local runs stage the result into `out/` and
 leave `vendor/` untouched. CI runs the script with `--publish`, which
 uploads the new native to the `vendors` release and commits only
-`vendor/manifest.txt`. `.github/workflows/build-vendors.yml` is the manual
+`vendor/manifest.txt` through GitHub's GraphQL API (signed by GitHub, so
+protected branches accept it). `.github/workflows/build-vendors.yml` is the manual
 counterpart: pick `vendors`, set `force`, and optionally resolve versions
 from `upstream_tag`.
 
