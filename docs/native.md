@@ -434,8 +434,12 @@ As of 2026-12-09:
 - **Published:** `native-v0.1.0-preview.4-android-r1` (and `-r2`, a rebuild for
   the loader-order fix), `native-v0.1.0-preview.5-android-r1`,
   `native-v0.1.0-preview.6-android-r1` and `-r2` are on GitHub Releases, and
-  `opencode-native 0.1.0~preview.6-2` is in the signed APT repository. New
-  scheduled builds follow upstream `dev` commits touching `packages/cli-rs`.
+  `opencode-native 0.1.0~preview.6-2` is in the signed APT repository. The
+  first dev snapshot, `0.1.0-preview.6.dev.268ed10d90` from `packages/cli-rs`
+  commit `268ed10d9081d01bd87b1abf74ada173dd19361e` with server floor `2.6.5`,
+  is published as `native-v0.1.0-preview.6.dev.268ed10d90-android-r1` and
+  `opencode-native 0.1.0~preview.6.dev.268ed10d90-1`. New scheduled builds
+  follow upstream `dev` commits touching `packages/cli-rs`.
 - **Device run:** the packaged deb installs and starts on a device. The first
   attempt died with `cannot locate symbol "ot_image_destroy"`, because the
   wrapper put `$PREFIX/lib` first on `LD_LIBRARY_PATH` and a stale
