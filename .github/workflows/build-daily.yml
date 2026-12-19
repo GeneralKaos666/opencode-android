@@ -28,7 +28,11 @@ on:
         required: false
         default: ''
       native_tag:
-        description: 'Upstream native client tag (e.g. cli-rs-v0.1.0-preview.4; empty = newest)'
+        description: 'Upstream native client tag (e.g. cli-rs-v0.1.0-preview.6; empty = follow dev commits)'
+        required: false
+        default: ''
+      native_commit:
+        description: 'Upstream dev commit to build (empty = newest commit touching packages/cli-rs)'
         required: false
         default: ''
       version_suffix:
@@ -193,6 +197,7 @@ jobs:
       native_should_build: ${{ steps.ver.outputs.native_should_build }}
       native_reset: ${{ steps.ver.outputs.native_reset }}
       native_tag: ${{ steps.ver.outputs.native_tag }}
+      native_commit: ${{ steps.ver.outputs.native_commit }}
       native_version: ${{ steps.ver.outputs.native_version }}
       native_suffix: ${{ steps.ver.outputs.native_suffix }}
       native_server_version: ${{ steps.ver.outputs.native_server_version }}
@@ -214,6 +219,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           INPUT_TARGET: ${{ inputs.target }}
           INPUT_NATIVE_TAG: ${{ inputs.native_tag }}
+          INPUT_NATIVE_COMMIT: ${{ inputs.native_commit }}
           INPUT_SUFFIX: ${{ inputs.version_suffix }}
           INPUT_FORCE: ${{ inputs.force }}
         run: |
@@ -235,6 +241,7 @@ jobs:
           NATIVE_SHOULD_BUILD=false
           NATIVE_RESET=false
           NATIVE_TAG=""
+          NATIVE_COMMIT=""
           NATIVE_VERSION=""
           NATIVE_SUFFIX="$SUFFIX"
           NATIVE_SERVER_VERSION=""
@@ -261,11 +268,14 @@ jobs:
           }
 
           if [ "$TARGET" = "native" ] || [ "$TARGET" = "all" ]; then
-            # Resolves the newest cli-rs-v* tag and the server version its
-            # release body announces. The npm fallback stays off here: a wrong
-            # server floor would publish a deb that installs against an
-            # incompatible `opencode`.
-            SRC="$(NATIVE_TAG="$INPUT_NATIVE_TAG" bash scripts/native-source.sh)" || exit 1
+            # By default resolves the newest dev commit touching
+            # packages/cli-rs and the newest stable v2.* server tag. A pinned
+            # cli-rs tag still resolves its release-body server version. The
+            # npm fallback stays off here: a wrong server floor would publish a
+            # deb that installs against an incompatible `opencode`.
+            SRC="$(NATIVE_TAG="$INPUT_NATIVE_TAG" \
+              NATIVE_COMMIT="$INPUT_NATIVE_COMMIT" \
+              bash scripts/native-source.sh)" || exit 1
             eval "$SRC"
             # The native tag always carries its revision: unlike the CLI, every
             # package build is an explicit -rN, so rev 1 and rev N never share
@@ -280,6 +290,7 @@ jobs:
             echo "native_should_build=$NATIVE_SHOULD_BUILD"
             echo "native_reset=$NATIVE_RESET"
             echo "native_tag=$NATIVE_TAG"
+            echo "native_commit=$NATIVE_COMMIT"
             echo "native_version=$NATIVE_VERSION"
             echo "native_suffix=$NATIVE_SUFFIX"
             echo "native_server_version=$NATIVE_SERVER_VERSION"
@@ -311,6 +322,7 @@ jobs:
     uses: ./.github/workflows/build-native.yml
     with:
       native_tag: ${{ needs.resolve-native.outputs.native_tag }}
+      native_commit: ${{ needs.resolve-native.outputs.native_commit }}
       native_version: ${{ needs.resolve-native.outputs.native_version }}
       server_version: ${{ needs.resolve-native.outputs.native_server_version }}
       version_suffix: ${{ needs.resolve-native.outputs.native_suffix }}

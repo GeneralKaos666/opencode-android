@@ -1,22 +1,22 @@
 #!/usr/bin/env bash
-# Fetch upstream's Rust TUI (`packages/cli-rs`) at the resolved `cli-rs` tag
-# into $WORK/native-src and make it link OpenTUI's shared library.
+# Fetch upstream's Rust TUI (`packages/cli-rs`) at the resolved dev commit or
+# release tag into $WORK/native-src and make it link OpenTUI's shared library.
 #
-# The tag and the bundled server version come from the environment, from a
-# previous run's $WORK/native-source.env, or from scripts/native-source.sh
-# (which runs `git ls-remote` and reads the release body). The resolved values
-# are written back to that file only after the tree is ready, so a failed run
-# never pins its tag for the next one.
+# The commit/tag and server version come from the environment, from a previous
+# run's $WORK/native-source.env, or from scripts/native-source.sh (which runs
+# `git ls-remote`, the GitHub API and reads a release body). The resolved
+# values are written back to that file only after the tree is ready, so a
+# failed run never pins a bad source for the next one.
 #
-# The checkout is a shallow clone at the tag, reset and cleaned, so every run
-# starts from the pinned tree. patches/opentui-dynamic-link.patch then:
+# The checkout is shallow at the exact commit or tag, reset and cleaned, so
+# every run starts from the pinned tree. patches/opentui-dynamic-link.patch
+# then:
 #   * turns off opentui's default `static` feature, so opentui-sys links
 #     libopentui.so (via OPENTUI_LIB_DIR) and exports DEP_OPENTUI_LIB_DIR
 #     instead of copying libopentui.a;
-#   * adds the aarch64-linux-android row that opentui-sys 0.9.15's build script
-#     lacks;
-#   * teaches opentui 0.9.15 its Android libc spellings (`__errno`, the
-#     close_range syscall, `ptsname_r`) where it assumed Linux;
+#   * adds the aarch64-linux-android row that opentui-sys's build script lacks;
+#   * teaches opentui its Android libc spellings (`__errno`, the close_range
+#     syscall, `ptsname_r`) where it assumed Linux;
 #   * points `[patch.crates-io]` at both vendored copies.
 # The script then drops the registry source and checksum from the Cargo.lock
 # entries for both crates, because a path override carries neither and
@@ -35,8 +35,8 @@
 # escalation when upstream moves the files.
 #
 # Env: WORKSPACE (repo root), WORK (default $WORKSPACE/work),
-#      NATIVE_TAG, NATIVE_SERVER_VERSION (see scripts/native-source.sh),
-#      NATIVE_UPSTREAM_URL, NATIVE_CRATE_BASE_URL.
+#      NATIVE_TAG, NATIVE_COMMIT, NATIVE_VERSION, NATIVE_SERVER_VERSION (see
+#      scripts/native-source.sh), NATIVE_UPSTREAM_URL, NATIVE_CRATE_BASE_URL.
 #
 # --verify-only checks an existing $WORK/native-src without fetching, cloning or
 # patching: exit 0 only when the tree carries the dynamic-link patch (feature
@@ -184,31 +184,69 @@ fi
 mkdir -p "$WORK"
 
 # Environment first, then a previous run's pin for whatever the environment did
-# not set: sourcing must not overwrite an explicit NATIVE_TAG/NATIVE_SERVER_VERSION.
+# not set: sourcing must not overwrite an explicit source or server override.
 tag_env="${NATIVE_TAG-}"
+commit_env="${NATIVE_COMMIT-}"
+version_env="${NATIVE_VERSION-}"
 server_env="${NATIVE_SERVER_VERSION-}"
+if [ -n "$tag_env" ] && [ -n "$commit_env" ]; then
+    die "set only one of NATIVE_TAG or NATIVE_COMMIT"
+fi
+NATIVE_TAG="${NATIVE_TAG:-}"
+NATIVE_COMMIT="${NATIVE_COMMIT:-}"
+NATIVE_VERSION="${NATIVE_VERSION:-}"
+NATIVE_SERVER_VERSION="${NATIVE_SERVER_VERSION:-}"
 if [ -f "$ENV_FILE" ]; then
     # shellcheck disable=SC1090  # path is built from $WORK, not a fixed file
     . "$ENV_FILE"
 fi
-[ -z "$tag_env" ] || NATIVE_TAG="$tag_env"
+NATIVE_TAG="${NATIVE_TAG:-}"
+NATIVE_COMMIT="${NATIVE_COMMIT:-}"
+NATIVE_VERSION="${NATIVE_VERSION:-}"
+NATIVE_SERVER_VERSION="${NATIVE_SERVER_VERSION:-}"
+if [ -n "$tag_env" ]; then NATIVE_TAG="$tag_env"; NATIVE_COMMIT=""; fi
+if [ -n "$commit_env" ]; then NATIVE_COMMIT="$commit_env"; NATIVE_TAG=""; fi
+[ -z "$version_env" ] || NATIVE_VERSION="$version_env"
 [ -z "$server_env" ] || NATIVE_SERVER_VERSION="$server_env"
 # native-source.sh runs as a child, so the resolved pin must reach it.
-export NATIVE_TAG NATIVE_SERVER_VERSION
+export NATIVE_TAG NATIVE_COMMIT NATIVE_VERSION NATIVE_SERVER_VERSION
 
-echo "==> resolve the cli-rs tag"
+if [ -n "$NATIVE_TAG" ]; then
+    echo "==> resolve the cli-rs tag"
+else
+    echo "==> resolve the cli-rs commit"
+fi
 # The status is lost inside a command substitution, so capture before eval.
 src="$(bash "$REPO_ROOT/scripts/native-source.sh")" || exit 1
 eval "$src"
 
-echo "==> clone $NATIVE_TAG"
-if [ -d "$SRC/.git" ]; then
-    git -C "$SRC" fetch -q --depth 1 origin "refs/tags/$NATIVE_TAG"
-    git -C "$SRC" checkout -q -f --detach FETCH_HEAD
+if [ -n "${NATIVE_TAG:-}" ]; then
+    SOURCE_LABEL="$NATIVE_TAG"
+    echo "==> clone $NATIVE_TAG"
+    if [ -d "$SRC/.git" ]; then
+        git -C "$SRC" fetch -q --depth 1 origin "refs/tags/$NATIVE_TAG"
+        git -C "$SRC" checkout -q -f --detach FETCH_HEAD
+    else
+        mkdir -p "$SRC"
+        git -c advice.detachedHead=false clone -q --depth 1 --branch "$NATIVE_TAG" \
+            "$UPSTREAM_URL" "$SRC"
+    fi
 else
-    mkdir -p "$SRC"
-    git -c advice.detachedHead=false clone -q --depth 1 --branch "$NATIVE_TAG" \
-        "$UPSTREAM_URL" "$SRC"
+    SOURCE_LABEL="$NATIVE_COMMIT"
+    echo "==> clone $NATIVE_COMMIT"
+    if [ -d "$SRC/.git" ]; then
+        git -C "$SRC" fetch -q --depth 1 origin "$NATIVE_COMMIT"
+        git -C "$SRC" checkout -q -f --detach FETCH_HEAD
+    else
+        mkdir -p "$SRC"
+        git -C "$SRC" init -q
+        git -C "$SRC" remote add origin "$UPSTREAM_URL"
+        git -C "$SRC" fetch -q --depth 1 origin "$NATIVE_COMMIT"
+        git -C "$SRC" -c advice.detachedHead=false checkout -q -f --detach FETCH_HEAD
+    fi
+    HEAD_COMMIT="$(git -C "$SRC" rev-parse HEAD)"
+    [ "$HEAD_COMMIT" = "$NATIVE_COMMIT" ] ||
+        die "checked out $HEAD_COMMIT, expected $NATIVE_COMMIT"
 fi
 # A re-run must start from the pinned tree, not from a previous patch pass.
 git -C "$SRC" reset -q --hard
@@ -252,7 +290,7 @@ crate_record() {
 
 stage_crate() {
     local name="$1" lock="$SRC/packages/cli-rs/Cargo.lock" record ver sha crate part dir
-    [ -f "$lock" ] || die "no Cargo.lock at $lock (is $NATIVE_TAG a cli-rs tag?)"
+    [ -f "$lock" ] || die "no Cargo.lock at $lock (is $SOURCE_LABEL a cli-rs source?)"
     record="$(crate_record "$name" "$lock")"
     ver="$(printf '%s\n' "$record" | sed -n '1s/^version = "\(.*\)"$/\1/p')"
     sha="$(printf '%s\n' "$record" | sed -n '2s/^checksum = "\(.*\)"$/\1/p')"
@@ -356,7 +394,8 @@ verify_tree
 # Written only once the tree is good: a failed run must not pin a bad tag for
 # the next one.
 {
-    printf 'NATIVE_TAG=%q\n' "$NATIVE_TAG"
+    printf 'NATIVE_TAG=%q\n' "${NATIVE_TAG:-}"
+    printf 'NATIVE_COMMIT=%q\n' "${NATIVE_COMMIT:-}"
     printf 'NATIVE_VERSION=%q\n' "$NATIVE_VERSION"
     printf 'NATIVE_SERVER_VERSION=%q\n' "$NATIVE_SERVER_VERSION"
 } > "$ENV_FILE"

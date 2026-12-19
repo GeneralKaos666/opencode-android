@@ -3,11 +3,12 @@
 # aarch64 Android/bionic on a Linux x86_64 host (CI).
 #
 # The build needs three things besides Rust:
-#   * the fetched tree from scripts/fetch-native.sh, which pins the cli-rs tag,
-#     applies the dynamic-link patch and rewrites opentui-sys' lock entry;
-#   * OpenTUI 0.9.15's shared library for Android, staged from the `vendors`
-#     release by scripts/build-vendors.sh (OUT_LIB keeps it away from the CLI's
-#     own copy);
+#   * the fetched tree from scripts/fetch-native.sh, which pins the cli-rs dev
+#     commit or tag, applies the dynamic-link patch and rewrites opentui-sys'
+#     lock entry;
+#   * OpenTUI's shared library for Android at the tree's pin, staged from the
+#     `vendors` release by scripts/build-vendors.sh (OUT_LIB keeps it away from
+#     the CLI's own copy);
 #   * OpenTUI's `opentui.h`, which opentui-sys requires next to that library and
 #     checks against the FNV-1a 64 hash in the fetched tree's
 #     `script/opentui-native.ts` release table.
@@ -30,7 +31,7 @@
 # and the absence of glibc symbol versions.
 #
 # Env: WORKSPACE (repo root), WORK (default $WORKSPACE/work),
-#      OUT (default $WORKSPACE/out), PROFILE (dist), NATIVE_TAG,
+#      OUT (default $WORKSPACE/out), PROFILE (dist), NATIVE_TAG, NATIVE_COMMIT,
 #      NATIVE_VERSION_SUFFIX, NATIVE_SKIP_FETCH=1 (reuse $WORK/native-src),
 #      NATIVE_DRY_RUN=1 (print the resolved commands, run nothing),
 #      ANDROID_NDK_HOME / ANDROID_NDK_LATEST_HOME / ANDROID_HOME,
@@ -49,12 +50,13 @@ PROFILE="${PROFILE:-dist}"
 TARGET="aarch64-linux-android"
 API="${ANDROID_API:-29}"
 NATIVE_TAG="${NATIVE_TAG:-}"
+NATIVE_COMMIT="${NATIVE_COMMIT:-}"
 NATIVE_VERSION_SUFFIX="${NATIVE_VERSION_SUFFIX:-}"
 NATIVE_SKIP_FETCH="${NATIVE_SKIP_FETCH:-0}"
 DRY_RUN="${NATIVE_DRY_RUN:-0}"
-DEFAULT_OPENTUI_VERSION="0.9.15"
+DEFAULT_OPENTUI_VERSION="0.9.18"
 
-export REPO_ROOT WORKSPACE WORK OUT NATIVE_TAG NATIVE_VERSION_SUFFIX
+export REPO_ROOT WORKSPACE WORK OUT NATIVE_TAG NATIVE_COMMIT NATIVE_VERSION_SUFFIX
 export PROFILE NATIVE_SKIP_FETCH DRY_RUN
 
 CLI="$WORK/native-src/packages/cli-rs"
@@ -459,6 +461,7 @@ if [ -f "$SOURCE_ENV" ]; then
 fi
 {
     printf 'NATIVE_TAG=%q\n' "${NATIVE_TAG:-}"
+    printf 'NATIVE_COMMIT=%q\n' "${NATIVE_COMMIT:-}"
     printf 'NATIVE_VERSION=%q\n' "${NATIVE_VERSION:-}"
     printf 'NATIVE_SERVER_VERSION=%q\n' "${NATIVE_SERVER_VERSION:-}"
     printf 'NATIVE_VERSION_SUFFIX=%q\n' "$NATIVE_VERSION_SUFFIX"

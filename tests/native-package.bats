@@ -33,9 +33,9 @@ EOF
 write_native_inputs() {
     local base="$1"
     write_native_stub "$base/out/native/opencode-native"
-    mkdir -p "$base/out/opentui-0.9.15" "$base/out/native/notices"
-    printf '#!/bin/sh\nexit 0\n' > "$base/out/opentui-0.9.15/libopentui.so"
-    chmod 755 "$base/out/opentui-0.9.15/libopentui.so"
+    mkdir -p "$base/out/opentui-0.9.18" "$base/out/native/notices"
+    printf '#!/bin/sh\nexit 0\n' > "$base/out/opentui-0.9.18/libopentui.so"
+    chmod 755 "$base/out/opentui-0.9.18/libopentui.so"
     printf 'test third-party notice\n' > "$base/out/native/notices/NOTICE.txt"
 }
 
@@ -214,6 +214,28 @@ PKG="$OUT/opencode-native-${NATIVE_VERSION}-1-aarch64.pkg.tar.xz"
     assert_success
     assert_contains "$output" "pkgver = 9.9.9-1"
     assert_contains "$output" "depend = opencode>=9.8.7"
+}
+
+@test "dev snapshot version sorts above preview.6 revisions and below stable" {
+    local dev="0.1.0-preview.6.dev.268ed10d90"
+    build_native_artifacts "$BATS_FILE_TMPDIR/dev" 1 "" "$dev" 2.6.4
+    local deb="$BATS_FILE_TMPDIR/dev/out/opencode-native_${dev}-1_aarch64.deb"
+    local pkg="$BATS_FILE_TMPDIR/dev/out/opencode-native-${dev}-1-aarch64.pkg.tar.xz"
+    assert_file_exists "$deb"
+    assert_file_exists "$pkg"
+
+    run dpkg-deb -f "$deb" Version
+    assert_success
+    [ "$output" = "0.1.0~preview.6.dev.268ed10d90-1" ]
+    run dpkg --compare-versions "$output" gt "0.1.0~preview.6-2"
+    assert_success
+    run dpkg --compare-versions "$output" lt "0.1.0-1"
+    assert_success
+
+    run tar -xOf "$pkg" .PKGINFO
+    assert_success
+    assert_contains "$output" "pkgver = ${dev}-1"
+    assert_contains "$output" "depend = opencode>=2.6.4"
 }
 
 @test "VERSION_SUFFIX=2 produces -2 revisions in deb and pacman names" {

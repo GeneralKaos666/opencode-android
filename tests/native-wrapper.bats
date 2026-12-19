@@ -33,9 +33,9 @@ EOF
 write_native_inputs() {
     local base="$1"
     write_native_stub "$base/out/native/opencode-native"
-    mkdir -p "$base/out/opentui-0.9.15" "$base/out/native/notices"
-    printf '#!/bin/sh\nexit 0\n' > "$base/out/opentui-0.9.15/libopentui.so"
-    chmod 755 "$base/out/opentui-0.9.15/libopentui.so"
+    mkdir -p "$base/out/opentui-0.9.18" "$base/out/native/notices"
+    printf '#!/bin/sh\nexit 0\n' > "$base/out/opentui-0.9.18/libopentui.so"
+    chmod 755 "$base/out/opentui-0.9.18/libopentui.so"
     printf 'test third-party notice\n' > "$base/out/native/notices/NOTICE.txt"
 }
 

@@ -11,7 +11,7 @@
 #   make check-vendor
 #   make vendors [VENDORS=all|libopentui|pty] [FORCE=0|1]
 #   make package UPSTREAM_TAG=v2.0.24 [WORKSPACE=...] [WORK=...] [OUT=...] [SUFFIX=2]
-#   make package-native NATIVE_VERSION=0.1.0-preview.4 NATIVE_SERVER_VERSION=2.5.0 [OPENTUI_VERSION=0.9.15] [VERSION_SUFFIX=1]
+#   make package-native NATIVE_VERSION=0.1.0-preview.6.dev.268ed10d90 NATIVE_SERVER_VERSION=2.6.4 [OPENTUI_VERSION=0.9.18] [VERSION_SUFFIX=1]
 #   make apt-repo [REPO_DIR=apt-repo] [OUT=out] [SIGN=1] [KEEP=4]
 #   make clean
 
@@ -19,7 +19,7 @@ TEST ?=
 UPSTREAM_TAG ?=
 NATIVE_VERSION ?=
 NATIVE_SERVER_VERSION ?=
-OPENTUI_VERSION ?= 0.9.15
+OPENTUI_VERSION ?= 0.9.18
 VENDORS ?= all
 FORCE ?= 0
 WORKSPACE ?= $(CURDIR)
@@ -41,7 +41,7 @@ help:
 	@echo "  package       build zip/deb/pacman from a prebuilt CLI (needs UPSTREAM_TAG)"
 	@echo "  package-native build zip/deb/pacman for the Rust TUI"
 	@echo "                needs scripts/build-native.sh outputs (out/native/opencode-native,"
-	@echo "                out/opentui-<ver>/libopentui.so; OPENTUI_VERSION default 0.9.15)"
+	@echo "                out/opentui-<ver>/libopentui.so; OPENTUI_VERSION default 0.9.18)"
 	@echo "                plus NATIVE_VERSION and NATIVE_SERVER_VERSION"
 	@echo "  apt-repo      build signed APT repo from OUT/*.deb (SIGN=0 skips gpg)"
 	@echo "  clean         remove work/, out/, upstream/, dist/ (generated dirs)"
@@ -64,7 +64,7 @@ package:
 	UPSTREAM_TAG="$(UPSTREAM_TAG)" VERSION_SUFFIX="$(SUFFIX)" WORKSPACE="$(WORKSPACE)" WORK="$(WORK)" OUT="$(OUT)" bash scripts/package.sh
 
 package-native:
-	@if [ -z "$(NATIVE_VERSION)" ] || [ -z "$(NATIVE_SERVER_VERSION)" ]; then echo "usage: make package-native NATIVE_VERSION=0.1.0-preview.4 NATIVE_SERVER_VERSION=2.5.0 [OPENTUI_VERSION=0.9.15] [VERSION_SUFFIX=1]" >&2; exit 1; fi
+	@if [ -z "$(NATIVE_VERSION)" ] || [ -z "$(NATIVE_SERVER_VERSION)" ]; then echo "usage: make package-native NATIVE_VERSION=0.1.0-preview.6.dev.268ed10d90 NATIVE_SERVER_VERSION=2.6.4 [OPENTUI_VERSION=0.9.18] [VERSION_SUFFIX=1]" >&2; exit 1; fi
 	NATIVE_VERSION="$(NATIVE_VERSION)" NATIVE_SERVER_VERSION="$(NATIVE_SERVER_VERSION)" OPENTUI_VERSION="$(OPENTUI_VERSION)" VERSION_SUFFIX="$(or $(VERSION_SUFFIX),$(SUFFIX))" WORKSPACE="$(WORKSPACE)" WORK="$(WORK)" OUT="$(OUT)" bash scripts/package-native.sh
 
 apt-repo:

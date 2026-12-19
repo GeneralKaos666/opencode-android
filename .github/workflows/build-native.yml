@@ -8,8 +8,14 @@ on:
   workflow_call:
     inputs:
       native_tag:
-        description: 'Upstream cli-rs tag (cli-rs-v<version>)'
-        required: true
+        description: 'Upstream cli-rs tag (cli-rs-v<version>); empty when building a dev commit'
+        required: false
+        default: ''
+        type: string
+      native_commit:
+        description: 'Upstream dev commit touching packages/cli-rs; empty for a tag build'
+        required: false
+        default: ''
         type: string
       native_version:
         description: 'Package version, the tag without the cli-rs-v prefix'
@@ -52,6 +58,7 @@ jobs:
     timeout-minutes: 180
     env:
       NATIVE_TAG: ${{ inputs.native_tag }}
+      NATIVE_COMMIT: ${{ inputs.native_commit }}
       NATIVE_VERSION: ${{ inputs.native_version }}
       NATIVE_SERVER_VERSION: ${{ inputs.server_version }}
       NATIVE_VERSION_SUFFIX: ${{ inputs.version_suffix }}
@@ -135,9 +142,9 @@ jobs:
           test "$(bun --version)" = "${BUN_VERSION}"
 
       - name: Build opencode-native (aarch64-linux-android)
-        # Fetches the cli-rs tree at NATIVE_TAG, stages libopentui.so and
-        # opentui.h from the vendors release, runs the notices generator and
-        # the cargo build, and records the resolved pins in
+        # Fetches the cli-rs tree at NATIVE_COMMIT or NATIVE_TAG, stages
+        # libopentui.so and opentui.h from the vendors release, runs the notices
+        # generator and the cargo build, and records the resolved pins in
         # out/native/build-info.env for the package step.
         env:
           GH_TOKEN: ${{ github.token }}
@@ -178,6 +185,7 @@ jobs:
         # deb version must match the release tag resolved in build-daily.yml.
         env:
           INPUT_NATIVE_TAG: ${{ inputs.native_tag }}
+          INPUT_NATIVE_COMMIT: ${{ inputs.native_commit }}
           INPUT_NATIVE_VERSION: ${{ inputs.native_version }}
           INPUT_SERVER_VERSION: ${{ inputs.server_version }}
           INPUT_SUFFIX: ${{ inputs.version_suffix }}
@@ -186,7 +194,9 @@ jobs:
           . out/native/build-info.env
           set +a
           [ "$NATIVE_TAG" = "$INPUT_NATIVE_TAG" ] ||
-            { echo "built tree is $NATIVE_TAG, not $INPUT_NATIVE_TAG" >&2; exit 1; }
+            { echo "built tag is $NATIVE_TAG, not $INPUT_NATIVE_TAG" >&2; exit 1; }
+          [ "$NATIVE_COMMIT" = "$INPUT_NATIVE_COMMIT" ] ||
+            { echo "built commit is $NATIVE_COMMIT, not $INPUT_NATIVE_COMMIT" >&2; exit 1; }
           [ "$NATIVE_VERSION" = "$INPUT_NATIVE_VERSION" ] ||
             { echo "built version is $NATIVE_VERSION, not $INPUT_NATIVE_VERSION" >&2; exit 1; }
           [ "$NATIVE_SERVER_VERSION" = "$INPUT_SERVER_VERSION" ] ||
@@ -218,7 +228,7 @@ jobs:
           # Never steal the "latest" badge from the CLI release.
           make_latest: false
           body: |
-            Pure Android/aarch64 build of upstream OpenCode's Rust client (`packages/cli-rs`) `${{ inputs.native_tag }}`, package revision `${{ inputs.version_suffix }}`.
+            Pure Android/aarch64 build of upstream OpenCode's Rust client (`packages/cli-rs`) ${{ inputs.native_commit != '' && format('dev commit `{0}`', inputs.native_commit) || format('tag `{0}`', inputs.native_tag) }}, package revision `${{ inputs.version_suffix }}`.
             Bundles server version `${{ inputs.server_version }}`; installs as `opencode-native` and depends on `opencode` (>= `${{ inputs.server_version }}`) plus `bun`.
             Built from https://github.com/anomalyco/opencode (see `docs/native.md`).
           files: |

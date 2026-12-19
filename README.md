@@ -190,12 +190,14 @@ rm -f  "$PREFIX/share/doc/opencode/LICENSE"
 `opencode-native` is OpenCode's Rust terminal client, built from upstream
 `packages/cli-rs`. It is a client, not a server and not a GUI: it talks to
 the `opencode` server, uses the same provider login, and links the Android
-OpenTUI shared library at the version the fetched client pins (0.9.15 today;
+OpenTUI shared library at the version the fetched client pins (0.9.18 today;
 see [the OpenTUI pin](docs/native.md#the-opentui-pin)).
 
-**Preview:** `opencode-native` is published as `0.1.0~preview.4-2` in the same
-signed APT repository and on GitHub Releases. A live TUI session on a device is
-still being verified; see the
+**Preview:** `opencode-native` is published in the same signed APT repository
+and on GitHub Releases. Builds follow the newest upstream `dev` commit
+touching `packages/cli-rs` as `<latest cli-rs version>.dev.<shortsha>`
+revisions; a released tag can still be pinned. A live TUI session on a device
+is still being verified; see the
 [verification status](docs/native.md#verification-status).
 
 ```sh

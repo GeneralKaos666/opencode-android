@@ -17,7 +17,7 @@ setup() {
     : > "$CALLS"
     write_tracing_git
     write_tracing_curl
-    unset NATIVE_TAG NATIVE_SERVER_VERSION NATIVE_ALLOW_NPM_FALLBACK
+    unset NATIVE_TAG NATIVE_COMMIT NATIVE_VERSION NATIVE_SERVER_VERSION NATIVE_ALLOW_NPM_FALLBACK
 }
 
 # Real git/curl, with every call recorded so the test can check the order.
@@ -45,7 +45,7 @@ write_sys_build_rs() {
     cat > "$1/Cargo.toml" <<'EOF'
 [package]
 name = "opentui-sys"
-version = "0.9.15"
+version = "0.9.18"
 EOF
     {
         printf 'use std::env;\n\n'
@@ -73,9 +73,9 @@ write_opentui_src() {
     cat > "$1/Cargo.toml" <<'EOF'
 [package]
 name = "opentui"
-version = "0.9.15"
+version = "0.9.18"
 [dependencies]
-opentui-sys = "0.9.15"
+opentui-sys = "0.9.18"
 EOF
     cat > "$1/src/term/unix.rs" <<'EOF'
 //! The Unix backend.
@@ -160,7 +160,7 @@ opencode-api = { path = "crates/api" }
 
 # OpenTUI's Rust crates (`packages/rust` of anomalyco/opentui), pinned exactly to a release on crates.io. The crate
 # has no native library: script/opentui-native.ts installs the release's, checked against its table; see README.md.
-opentui = { version = "=0.9.15", features = ["static", "tokio", "tree-sitter"] }
+opentui = { version = "=0.9.18", features = ["static", "tokio", "tree-sitter"] }
 
 # Expected third-party crates, declared once so steps rarely edit manifests. A crate takes one with
 # `name.workspace = true` and adds features with `features = [...]`.
@@ -175,7 +175,7 @@ version = 4
 
 [[package]]
 name = "opentui"
-version = "0.9.15"
+version = "0.9.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "$opentui_sha"
 dependencies = [
@@ -184,7 +184,7 @@ dependencies = [
 
 [[package]]
 name = "opentui-sys"
-version = "0.9.15"
+version = "0.9.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 EOF
     if [ "$mode" != no-checksum ]; then
@@ -203,9 +203,9 @@ EOF
 # $3 = "no-checksum" to omit the opentui-sys checksum from the lock.
 make_upstream() {
     local base="$1" drift="${2:-no}" lock_mode="${3:-normal}"
-    local tree="$1/tree" pkg="$1/built/opentui-sys-0.9.15" opkg="$1/built/opentui-0.9.15"
-    local crate="$1/crates/opentui-sys/opentui-sys-0.9.15.crate" sha
-    local ocrate="$1/crates/opentui/opentui-0.9.15.crate" osha
+    local tree="$1/tree" pkg="$1/built/opentui-sys-0.9.18" opkg="$1/built/opentui-0.9.18"
+    local crate="$1/crates/opentui-sys/opentui-sys-0.9.18.crate" sha
+    local ocrate="$1/crates/opentui/opentui-0.9.18.crate" osha
 
     mkdir -p "$pkg" "$opkg" "$(dirname "$crate")" "$(dirname "$ocrate")"
     write_sys_build_rs "$pkg"
@@ -215,9 +215,9 @@ make_upstream() {
     if [ "$drift" = drift ]; then
         rm -f "$pkg/build.rs"
     fi
-    tar -czf "$crate" -C "$base/built" opentui-sys-0.9.15
+    tar -czf "$crate" -C "$base/built" opentui-sys-0.9.18
     sha="$(sha256sum "$crate" | awk '{print $1}')"
-    tar -czf "$ocrate" -C "$base/built" opentui-0.9.15
+    tar -czf "$ocrate" -C "$base/built" opentui-0.9.18
     osha="$(sha256sum "$ocrate" | awk '{print $1}')"
 
     mkdir -p "$tree/packages/cli-rs"
@@ -230,6 +230,12 @@ make_upstream() {
     git -C "$tree" -c user.name=test -c user.email=test@example.com \
         -c commit.gpgsign=false commit -qm fixture
     git -C "$tree" -c tag.gpgSign=false tag "$NET_TAG"
+    # A later dev commit, after the tag, so commit mode must fetch the exact
+    # commit rather than the tag or the branch tip by coincidence.
+    printf 'dev commit\n' > "$tree/packages/cli-rs/DEV"
+    git -C "$tree" add packages/cli-rs/DEV
+    git -C "$tree" -c user.name=test -c user.email=test@example.com \
+        -c commit.gpgsign=false commit -qm dev
     git clone -q --bare "$tree" "$base/upstream.git"
 }
 
@@ -246,13 +252,27 @@ run_fetch() {
         bash "$REPO_ROOT/scripts/fetch-native.sh"
 }
 
+# Run fetch-native pinned to the fixture's dev commit. The explicit version
+# skips the online base-tag lookup while still exercising native-source.sh.
+run_fetch_commit() {
+    local sha="$1"
+    run env NATIVE_COMMIT="$sha" \
+        NATIVE_VERSION="0.1.0-preview.4.dev.${sha:0:10}" \
+        PATH="$STUBS:$PATH" CALLS="$CALLS" \
+        NATIVE_SERVER_VERSION=2.5.0 \
+        NATIVE_UPSTREAM_URL="file://$FIXTURES/upstream.git" \
+        NATIVE_CRATE_BASE_URL="file://$FIXTURES" \
+        WORK="$WORK" WORKSPACE="$WORK" \
+        bash "$REPO_ROOT/scripts/fetch-native.sh"
+}
+
 @test "fetch-native resolves, clones, stages and patches in that order" {
     make_upstream "$FIXTURES"
     run_fetch
     assert_success
     assert_contains "$output" "==> resolve the cli-rs tag"
     assert_contains "$output" "==> clone cli-rs-v0.1.0-preview.4"
-    assert_contains "$output" "==> stage opentui-sys 0.9.15"
+    assert_contains "$output" "==> stage opentui-sys 0.9.18"
     assert_contains "$output" "applied: opentui-dynamic-link.patch"
 
     # The log proves ordering: clone, then the crate download, then apply. Only
@@ -384,12 +404,12 @@ run_fetch() {
     run_fetch
     assert_success
     local cli="$WORK/native-src/packages/cli-rs"
-    sed -i 's/^version = "0.9.15"$/version = "0.9.14"/' "$cli/vendor/opentui/Cargo.toml"
+    sed -i 's/^version = "0.9.18"$/version = "0.9.14"/' "$cli/vendor/opentui/Cargo.toml"
 
     run env WORK="$WORK" WORKSPACE="$WORK" \
         bash "$REPO_ROOT/scripts/fetch-native.sh" --verify-only
     assert_failure
-    assert_contains "$output" "vendor/opentui is version 0.9.14 but Cargo.lock pins 0.9.15"
+    assert_contains "$output" "vendor/opentui is version 0.9.14 but Cargo.lock pins 0.9.18"
 }
 
 @test "fetch-native --verify-only rejects a reverted raise gate" {
@@ -422,7 +442,7 @@ run_fetch() {
 
 @test "a crate checksum mismatch stops before patching" {
     make_upstream "$FIXTURES"
-    printf 'not the published crate\n' > "$FIXTURES/crates/opentui-sys/opentui-sys-0.9.15.crate"
+    printf 'not the published crate\n' > "$FIXTURES/crates/opentui-sys/opentui-sys-0.9.18.crate"
 
     run_fetch
     assert_failure
@@ -432,11 +452,11 @@ run_fetch() {
 
 @test "an opentui checksum mismatch stops before patching" {
     make_upstream "$FIXTURES"
-    printf 'not the published crate\n' > "$FIXTURES/crates/opentui/opentui-0.9.15.crate"
+    printf 'not the published crate\n' > "$FIXTURES/crates/opentui/opentui-0.9.18.crate"
 
     run_fetch
     assert_failure
-    assert_contains "$output" "opentui 0.9.15 does not match the checksum"
+    assert_contains "$output" "opentui 0.9.18 does not match the checksum"
     assert_not_contains "$output" "applied: opentui-dynamic-link.patch"
 }
 
@@ -472,6 +492,44 @@ run_fetch() {
     assert_contains "$output" "no opentui-sys checksum in"
     assert_not_contains "$output" "applied: opentui-dynamic-link.patch"
     [ ! -e "$WORK/native-source.env" ]
+}
+
+@test "fetch-native checks out a pinned dev commit exactly" {
+    make_upstream "$FIXTURES"
+    local sha tag_sha
+    sha="$(git -C "$FIXTURES/upstream.git" rev-parse HEAD)"
+    tag_sha="$(git -C "$FIXTURES/upstream.git" rev-parse "refs/tags/$NET_TAG")"
+    [ "$sha" != "$tag_sha" ]
+
+    run_fetch_commit "$sha"
+    assert_success
+    assert_contains "$output" "==> resolve the cli-rs commit"
+    assert_contains "$output" "==> clone $sha"
+    assert_contains "$output" "applied: opentui-dynamic-link.patch"
+    [ "$(git -C "$WORK/native-src" rev-parse HEAD)" = "$sha" ]
+    assert_file_exists "$WORK/native-src/packages/cli-rs/DEV"
+    grep -q "NATIVE_COMMIT=$sha" "$WORK/native-source.env"
+    grep -q "NATIVE_TAG=''" "$WORK/native-source.env"
+}
+
+@test "a previous run's env file pins the dev commit without resolving upstream" {
+    make_upstream "$FIXTURES"
+    local sha
+    sha="$(git -C "$FIXTURES/upstream.git" rev-parse HEAD)"
+    run_fetch_commit "$sha"
+    assert_success
+    : > "$CALLS"
+
+    run env PATH="$STUBS:$PATH" CALLS="$CALLS" \
+        NATIVE_SERVER_VERSION=2.5.0 \
+        NATIVE_UPSTREAM_URL="file://$FIXTURES/upstream.git" \
+        NATIVE_CRATE_BASE_URL="file://$FIXTURES" \
+        WORK="$WORK" WORKSPACE="$WORK" \
+        bash "$REPO_ROOT/scripts/fetch-native.sh"
+    assert_success
+    assert_contains "$output" "==> clone $sha"
+    assert_contains "$output" "applied: opentui-dynamic-link.patch"
+    ! grep -q 'ls-remote' "$CALLS"
 }
 
 @test "fetch-native applies the dynamic link patch at the real tag" {

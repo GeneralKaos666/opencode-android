@@ -26,11 +26,13 @@ The two packages own different paths. Installing or removing
 
 ## Install
 
-**Preview:** `opencode-native 0.1.0~preview.4-2` is in the signed APT
-repository, and every version is on
+**Preview:** `opencode-native` is in the signed APT repository, and every
+version is on
 [GitHub Releases](https://github.com/GeneralKaos666/opencode-android/releases).
-A live TUI session on a device is still being verified; see
-[Verification status](#verification-status).
+Builds follow the newest upstream `dev` commit touching `packages/cli-rs` and
+are published as `<latest cli-rs version>.dev.<shortsha>` (for example
+`0.1.0~preview.6.dev.268ed10d90-1`). A live TUI session on a device is still
+being verified; see [Verification status](#verification-status).
 
 Set up the repository with the installer, then install the native package:
 
@@ -51,7 +53,7 @@ The package installs:
 - `$PREFIX/bin/opencode-native` — the wrapper.
 - `$PREFIX/libexec/opencode-native/opencode-native.bin` — the Rust TUI.
 - `$PREFIX/libexec/opencode-native/libopentui.so` — the OpenTUI shared
-  library (the version the fetched client pins — 0.9.15 today; see
+  library (the version the fetched client pins — 0.9.18 today; see
   [The OpenTUI pin](#the-opentui-pin)).
 - Licences and third-party notices under
   `$PREFIX/share/doc/opencode-native/`.
@@ -130,22 +132,22 @@ From a clean checkout:
 git clone https://github.com/GeneralKaos666/opencode-android.git
 cd opencode-android
 
-# 1. Resolve the cli-rs tag, shallow-clone it, vendor opentui-sys, and apply
-#    the dynamic-link patch. Writes work/native-source.env. The pin keeps this
-#    working without gh; drop it when `gh` is authenticated.
-NATIVE_SERVER_VERSION=2.5.0 bash scripts/fetch-native.sh
+# 1. Resolve the newest dev commit touching packages/cli-rs and the newest
+#    stable server tag, shallow-clone that commit, vendor opentui-sys, and
+#    apply the dynamic-link patch. Writes work/native-source.env.
+bash scripts/fetch-native.sh
 
 # 2. Optional: print the resolved NDK/toolchain/cargo commands without
 #    running them.
 NATIVE_DRY_RUN=1 bash scripts/build-native.sh
 
-# 3. Stage OpenTUI 0.9.15's .so and opentui.h, then build the TUI.
+# 3. Stage OpenTUI 0.9.18's .so and opentui.h, then build the TUI.
 bash scripts/build-native.sh
 
 # 4. Build the zip, deb and pacman package from out/native.
 make package-native \
-  NATIVE_VERSION=0.1.0-preview.4 \
-  NATIVE_SERVER_VERSION=2.5.0 \
+  NATIVE_VERSION=0.1.0-preview.6.dev.268ed10d90 \
+  NATIVE_SERVER_VERSION=2.6.5 \
   VERSION_SUFFIX=1
 ```
 
@@ -160,11 +162,11 @@ The steps produce:
 
 ```text
 out/native/opencode-native
-out/opentui-0.9.15/libopentui.so
-out/opentui-0.9.15/opentui.h
-out/opencode-native-0.1.0-preview.4-android-aarch64.zip
-out/opencode-native_0.1.0-preview.4-1_aarch64.deb
-out/opencode-native-0.1.0-preview.4-1-aarch64.pkg.tar.xz
+out/opentui-0.9.18/libopentui.so
+out/opentui-0.9.18/opentui.h
+out/opencode-native-0.1.0-preview.6.dev.268ed10d90-android-aarch64.zip
+out/opencode-native_0.1.0-preview.6.dev.268ed10d90-1_aarch64.deb
+out/opencode-native-0.1.0-preview.6.dev.268ed10d90-1-aarch64.pkg.tar.xz
 out/SHA256SUMS
 ```
 
@@ -176,12 +178,13 @@ checkout.
 
 | Variable | Effect |
 | --- | --- |
-| `NATIVE_TAG` | Pin the upstream tag, e.g. `cli-rs-v0.1.0-preview.4`. |
-| `NATIVE_VERSION` | Package version. Defaults to the tag without `cli-rs-v`. |
-| `NATIVE_SERVER_VERSION` | Pin the `opencode` server version the package depends on. It wins over the release body and the npm fallback. |
-| `NATIVE_ALLOW_NPM_FALLBACK=1` | Opt in to the newest stable `@opencode/cli` npm dist-tag when the release body cannot be parsed. Off by default. |
+| `NATIVE_TAG` | Pin a released upstream tag, e.g. `cli-rs-v0.1.0-preview.6`. Empty = follow dev commits. |
+| `NATIVE_COMMIT` | Pin a full 40-char dev commit. Empty = resolve the newest `dev` commit touching `packages/cli-rs`. Cannot be combined with `NATIVE_TAG`. |
+| `NATIVE_VERSION` | Package version. Defaults to `<tag version>.dev.<shortsha>` in dev mode, or the tag without `cli-rs-v` in tag mode. |
+| `NATIVE_SERVER_VERSION` | Pin the `opencode` server version the package depends on. In dev mode it wins over the newest stable `v2.*` tag; in tag mode over the release body and npm fallback. |
+| `NATIVE_ALLOW_NPM_FALLBACK=1` | Opt in to the newest stable `@opencode/cli` npm dist-tag when a tag's release body cannot be parsed. Off by default. |
 | `NATIVE_VERSION_SUFFIX` | Package revision recorded by `build-native.sh` in `out/native/build-info.env`. |
-| `VERSION_SUFFIX` / `SUFFIX` | Deb and pacman revision used by `package-native.sh`; a positive integer. `make` defaults `SUFFIX` to 1. Keep it equal to `NATIVE_VERSION_SUFFIX` when reproducing CI. The deb control field writes the client version with `~` for its first `-` (`0.1.0~preview.4-1`); the file name keeps the `-`. |
+| `VERSION_SUFFIX` / `SUFFIX` | Deb and pacman revision used by `package-native.sh`; a positive integer. `make` defaults `SUFFIX` to 1. Keep it equal to `NATIVE_VERSION_SUFFIX` when reproducing CI. The deb control field writes the client version with `~` for its first `-` (`0.1.0~preview.6.dev.268ed10d90-1`); the file name keeps the `-`. |
 | `OPENTUI_VERSION` | Package step only: the `out/opentui-<version>` directory to package. The build reads the version from the fetched tree. |
 | `NATIVE_DRY_RUN=1` | Print the resolved commands and run nothing. |
 | `NATIVE_SKIP_FETCH=1` | Reuse `work/native-src` after `--verify-only`. |
@@ -195,28 +198,34 @@ checkout.
 
 ## Pinning and regeneration
 
-### The `cli-rs` tag and the server version
+### The `cli-rs` source and the server version
 
-`scripts/native-source.sh` resolves three values and prints quoted shell
-assignments:
+By default `scripts/native-source.sh` resolves the newest `anomalyco/opencode`
+`dev` commit that touches `packages/cli-rs` through the GitHub API. It prints
+quoted shell assignments:
 
-- `NATIVE_TAG` — the newest `cli-rs-v*` tag from `anomalyco/opencode`,
-  sorted with `sort -V`.
-- `NATIVE_VERSION` — the tag without the `cli-rs-v` prefix.
-- `NATIVE_SERVER_VERSION` — the server bundled with that client.
+- `NATIVE_TAG` — empty in dev mode; the pinned `cli-rs-v*` tag in tag mode.
+- `NATIVE_COMMIT` — the full 40-character dev commit, or empty in tag mode.
+- `NATIVE_VERSION` — `<newest cli-rs tag version>.dev.<10-char commit>` in dev
+  mode. The newest `cli-rs-v*` tag still supplies the base version and is
+  resolved with `sort -V`. In tag mode it is the tag without `cli-rs-v`.
+- `NATIVE_SERVER_VERSION` — in dev mode, the newest stable `v2.*` server tag
+  from upstream. In tag mode, the server bundled with that client from the
+  first `Bundled server:` line in the GitHub release body; the value after the
+  last `to` on that line is used, so upgrades and downgrades both read
+  correctly.
 
-The server version comes from the first `Bundled server:` line in the GitHub
-release body. The value is the version after the last `to` on that line, so
-an upgrade and a downgrade both read correctly. A pinned
-`NATIVE_SERVER_VERSION` wins; `NATIVE_ALLOW_NPM_FALLBACK=1` opts in to the
-newest stable `@opencode/cli` npm dist-tag when the body cannot be parsed.
+`NATIVE_TAG` and `NATIVE_COMMIT` are mutually exclusive; setting both is an
+error. `NATIVE_SERVER_VERSION` always wins over automatic resolution. In tag
+mode, `NATIVE_ALLOW_NPM_FALLBACK=1` opts in to the newest stable
+`@opencode/cli` npm dist-tag when the body cannot be parsed.
 
 `scripts/fetch-native.sh` writes the resolved values to
 `work/native-source.env` only after the tree is patched and verified. The
 next run reads that file. An explicit environment variable wins over the
 file, and the file wins over the resolver. This is the stale-pin trap: a new
-upstream tag does not replace an existing pin. Delete the file or pass
-`NATIVE_TAG`/`NATIVE_SERVER_VERSION` explicitly.
+upstream dev commit does not replace an existing pin. Delete the file or pass
+`NATIVE_COMMIT`/`NATIVE_TAG`/`NATIVE_SERVER_VERSION` explicitly.
 
 `NATIVE_VERSION_SUFFIX` is a build-time label for the package revision, not
 the deb revision. `build-native.sh` records it in
@@ -224,13 +233,15 @@ the deb revision. `build-native.sh` records it in
 from `VERSION_SUFFIX`.
 
 The deb control field encodes the client version with `~` in place of its
-first `-`, so `0.1.0-preview.4` at revision 1 becomes `Version:
-0.1.0~preview.4-1`. Debian orders `~` before the empty string, so that
-preview sorts below the stable `0.1.0-1` that follows it; `pkg upgrade` then
-moves from the preview to the stable release instead of refusing it. The deb
-file name and the release tag keep the plain `-`
-(`opencode-native_0.1.0-preview.4-1_aarch64.deb`,
-`native-v0.1.0-preview.4-android-r1`).
+first `-`, so `0.1.0-preview.6` at revision 1 becomes `Version:
+0.1.0~preview.6-1`, and the dev snapshot `0.1.0-preview.6.dev.268ed10d90`
+becomes `0.1.0~preview.6.dev.268ed10d90-1`. Debian orders `~` before the
+empty string, so the preview and its dev snapshots sort below the stable
+`0.1.0-1` that follows; `pkg upgrade` then moves from the preview track to
+the stable release instead of refusing it. The deb file name and the release
+tag keep the plain `-`
+(`opencode-native_0.1.0-preview.6.dev.268ed10d90-1_aarch64.deb`,
+`native-v0.1.0-preview.6.dev.268ed10d90-android-r1`).
 
 ### The OpenTUI pin
 
@@ -238,7 +249,7 @@ The OpenTUI version is read from the fetched tree, not from a hardcoded
 version:
 
 ```toml
-opentui = { version = "=0.9.15", default-features = false, features = ["tokio", "tree-sitter"] }
+opentui = { version = "=0.9.18", default-features = false, features = ["tokio", "tree-sitter"] }
 ```
 
 `build-native.sh` stages two files into `out/opentui-<version>/`:
@@ -246,7 +257,7 @@ opentui = { version = "=0.9.15", default-features = false, features = ["tokio", 
 - `libopentui.so` for Android/aarch64, from `vendor/libopentui-<version>-android-aarch64.so`
   when `vendor/manifest.txt` verifies it, otherwise from the `vendors`
   GitHub release, and from source only when neither has it. `OUT_LIB` keeps
-  this 0.9.15 library away from the CLI's own OpenTUI copy.
+  this 0.9.18 library away from the CLI's own OpenTUI copy.
 - `opentui.h`, extracted from upstream's
   `opentui-native-v<version>-linux-arm64.zip`. The header is
   architecture-independent. Its FNV-1a 64 hash and the zip's sha256 come
@@ -263,14 +274,14 @@ OUT_LIB="$PWD/out/opentui-0.9.16/libopentui.so" \
 
 Then run the build; it reads the version from the fetched tree. Pass the
 same version to the package step (`OPENTUI_VERSION=0.9.16`), because
-`package-native.sh` defaults to 0.9.15.
+`package-native.sh` defaults to 0.9.18.
 
 ### The vendored OpenTUI patch
 
-Upstream's `opentui-sys` 0.9.15 rejects `aarch64-linux-android`: its target
-table has no Android row, so the build script panics. `opentui` 0.9.15 also
-assumes Linux in several places. The fetched tree links OpenTUI statically
-by default, but the Android build ships only `libopentui.so`.
+Upstream's `opentui-sys` rejects `aarch64-linux-android`: its target table
+has no Android row, so the build script panics. `opentui` also assumes Linux
+in several places. The fetched tree links OpenTUI statically by default, but
+the Android build ships only `libopentui.so`.
 
 `patches/opentui-dynamic-link.patch` makes these changes in
 `packages/cli-rs`:
@@ -399,7 +410,8 @@ server. Inspect it and remove it, or override both explicitly:
 ```sh
 cat work/native-source.env
 rm -f work/native-source.env
-NATIVE_TAG=cli-rs-v0.1.0-preview.4 NATIVE_SERVER_VERSION=2.5.0 \
+NATIVE_COMMIT=268ed10d9081d01bd87b1abf74ada173dd19361e \
+  NATIVE_SERVER_VERSION=2.6.5 \
   bash scripts/fetch-native.sh
 ```
 
@@ -420,8 +432,10 @@ As of 2026-12-09:
   links `libopentui.so` (`NEEDED`, dynamic), carries no glibc or musl symbol
   versions, and passes `scripts/check-elf.sh`.
 - **Published:** `native-v0.1.0-preview.4-android-r1` (and `-r2`, a rebuild for
-  the loader-order fix) are on GitHub Releases, and
-  `opencode-native 0.1.0~preview.4-2` is in the signed APT repository.
+  the loader-order fix), `native-v0.1.0-preview.5-android-r1`,
+  `native-v0.1.0-preview.6-android-r1` and `-r2` are on GitHub Releases, and
+  `opencode-native 0.1.0~preview.6-2` is in the signed APT repository. New
+  scheduled builds follow upstream `dev` commits touching `packages/cli-rs`.
 - **Device run:** the packaged deb installs and starts on a device. The first
   attempt died with `cannot locate symbol "ot_image_destroy"`, because the
   wrapper put `$PREFIX/lib` first on `LD_LIBRARY_PATH` and a stale

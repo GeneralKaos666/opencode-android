@@ -5,9 +5,9 @@
 # Runs on Linux x86_64 CI and anywhere with zip/dpkg-deb/xz/xz-utils (incl.
 # Termux); `make package-native NATIVE_VERSION=... NATIVE_SERVER_VERSION=...`
 # is the local entry point.
-# Env: NATIVE_VERSION (e.g. 0.1.0-preview.4), NATIVE_SERVER_VERSION (e.g.
-#      2.5.0, the opencode dependency floor), VERSION_SUFFIX (e.g. 1),
-#      OPENTUI_VERSION (default 0.9.15).
+# Env: NATIVE_VERSION (e.g. 0.1.0-preview.6.dev.268ed10d90), NATIVE_SERVER_VERSION
+#      (e.g. 2.6.4, the opencode dependency floor), VERSION_SUFFIX (e.g. 1),
+#      OPENTUI_VERSION (default 0.9.18).
 # Inputs: $OUT/native/opencode-native and $OUT/opentui-<version>/libopentui.so
 #         (from scripts/build-native.sh), plus $OUT/native/notices/.
 # The binary links libopentui.so dynamically, so the wrapper must put the
@@ -28,7 +28,7 @@ WORK="${WORK:-$WORKSPACE/work}"
 OUT="${OUT:-$WORKSPACE/out}"
 NATIVE_VERSION="${NATIVE_VERSION:?set NATIVE_VERSION, e.g. 0.1.0-preview.4}"
 NATIVE_SERVER_VERSION="${NATIVE_SERVER_VERSION:?set NATIVE_SERVER_VERSION, e.g. 2.5.0}"
-OPENTUI_VERSION="${OPENTUI_VERSION:-0.9.15}"
+OPENTUI_VERSION="${OPENTUI_VERSION:-0.9.18}"
 # Debian/pacman revision: rebuilding the same client version with new patches
 # bumps this (0.1.0-preview.4-1 -> 0.1.0-preview.4-2) so apt/pacman see a newer
 # version instead of "same version, nothing to do".
