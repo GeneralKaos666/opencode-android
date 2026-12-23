@@ -66,6 +66,50 @@ EOF
     } > "$1/build.rs"
 }
 
+# The upstream API transport file the TLS patch edits, cut down to the hunk's
+# context anchors.
+write_api_transport_rs() {
+    local dest="$1" legacy="${2:-extra}"
+    mkdir -p "$(dirname "$dest")"
+    if [ "$legacy" = legacy ]; then
+        cat > "$dest" <<'EOF'
+impl PlatformVerifier {
+    fn get(&self) -> Result<&rustls_platform_verifier::Verifier, rustls::Error> {
+        self.verifier
+            .get_or_init(|| rustls_platform_verifier::Verifier::new(self.provider.clone()))
+            .as_ref()
+            .map_err(Clone::clone)
+    }
+}
+EOF
+        return
+    fi
+    cat > "$dest" <<'EOF'
+impl PlatformVerifier {
+    fn get(&self) -> Result<&rustls_platform_verifier::Verifier, rustls::Error> {
+        self.verifier
+            .get_or_init(|| {
+                let extra = std::env::var_os("NODE_EXTRA_CA_CERTS")
+                    .filter(|path| !path.is_empty())
+                    .map(|path| extra_ca_certs(Path::new(&path)))
+                    .unwrap_or_default();
+                if extra.is_empty() {
+                    return rustls_platform_verifier::Verifier::new(self.provider.clone());
+                }
+                rustls_platform_verifier::Verifier::new_with_extra_roots(extra, self.provider.clone()).or_else(
+                    |error| {
+                        log::warn!("ignoring NODE_EXTRA_CA_CERTS: {error}");
+                        rustls_platform_verifier::Verifier::new(self.provider.clone())
+                    },
+                )
+            })
+            .as_ref()
+            .map_err(Clone::clone)
+    }
+}
+EOF
+}
+
 # The opentui files the patch edits, cut down to the lines its context anchors
 # on. Enough to prove the hunks land, without vendoring the whole crate in tests.
 write_opentui_src() {
@@ -200,9 +244,10 @@ EOF
 
 # A local stand-in for anomalyco/opencode at a cli-rs tag, plus the crate tree
 # curl serves. $1 = fixture root, $2 = "drift" to drop the file the patch edits,
-# $3 = "no-checksum" to omit the opentui-sys checksum from the lock.
+# $3 = "no-checksum" to omit the opentui-sys checksum from the lock,
+# $4 = "legacy" for an older tree without new_with_extra_roots.
 make_upstream() {
-    local base="$1" drift="${2:-no}" lock_mode="${3:-normal}"
+    local base="$1" drift="${2:-no}" lock_mode="${3:-normal}" tls_mode="${4:-extra}"
     local tree="$1/tree" pkg="$1/built/opentui-sys-0.9.18" opkg="$1/built/opentui-0.9.18"
     local crate="$1/crates/opentui-sys/opentui-sys-0.9.18.crate" sha
     local ocrate="$1/crates/opentui/opentui-0.9.18.crate" osha
@@ -223,6 +268,7 @@ make_upstream() {
     mkdir -p "$tree/packages/cli-rs"
     write_cargo_toml "$tree/packages/cli-rs/Cargo.toml"
     write_cargo_lock "$tree/packages/cli-rs/Cargo.lock" "$sha" "$osha" "$lock_mode"
+    write_api_transport_rs "$tree/packages/cli-rs/crates/api/src/transport.rs" "$tls_mode"
 
     git -C "$tree" init -q
     git -C "$tree" add -A
@@ -274,6 +320,7 @@ run_fetch_commit() {
     assert_contains "$output" "==> clone cli-rs-v0.1.0-preview.4"
     assert_contains "$output" "==> stage opentui-sys 0.9.18"
     assert_contains "$output" "applied: opentui-dynamic-link.patch"
+    assert_contains "$output" "applied: cli-rs-android-tls.patch"
 
     # The log proves ordering: clone, then the crate download, then apply. Only
     # the real `git apply` counts, not the `--reverse --check`/`--3way --check`
@@ -321,20 +368,48 @@ run_fetch_commit() {
     done
 }
 
+@test "the patched tree gates NODE_EXTRA_CA_CERTS on Android" {
+    make_upstream "$FIXTURES"
+    run_fetch
+    assert_success
+
+    local transport="$WORK/native-src/packages/cli-rs/crates/api/src/transport.rs"
+    grep -B2 -F 'rustls_platform_verifier::Verifier::new_with_extra_roots(extra, self.provider.clone())' \
+        "$transport" | grep -qF '#[cfg(not(target_os = "android"))]'
+    grep -qF 'ignoring NODE_EXTRA_CA_CERTS on Android' "$transport"
+}
+
+@test "fetch-native skips the TLS patch on a tree without new_with_extra_roots" {
+    make_upstream "$FIXTURES" no normal legacy
+    run_fetch
+    assert_success
+    assert_contains "$output" "not needed: cli-rs-android-tls.patch"
+    ! grep -q 'new_with_extra_roots' "$WORK/native-src/packages/cli-rs/crates/api/src/transport.rs"
+
+    run env WORK="$WORK" WORKSPACE="$WORK" \
+        bash "$REPO_ROOT/scripts/fetch-native.sh" --verify-only
+    assert_success
+    assert_contains "$output" "native tree verified"
+}
+
 @test "a re-run converges on the same patched tree" {
     make_upstream "$FIXTURES"
     run_fetch
     assert_success
     first="$(sha256sum "$WORK/native-src/packages/cli-rs/vendor/opentui-sys/build.rs")"
     first_term="$(sha256sum "$WORK/native-src/packages/cli-rs/vendor/opentui/src/term/unix.rs")"
+    first_transport="$(sha256sum "$WORK/native-src/packages/cli-rs/crates/api/src/transport.rs")"
 
     run_fetch
     assert_success
     assert_contains "$output" "applied: opentui-dynamic-link.patch"
+    assert_contains "$output" "applied: cli-rs-android-tls.patch"
     second="$(sha256sum "$WORK/native-src/packages/cli-rs/vendor/opentui-sys/build.rs")"
     second_term="$(sha256sum "$WORK/native-src/packages/cli-rs/vendor/opentui/src/term/unix.rs")"
+    second_transport="$(sha256sum "$WORK/native-src/packages/cli-rs/crates/api/src/transport.rs")"
     [ "$first" = "$second" ]
     [ "$first_term" = "$second_term" ]
+    [ "$first_transport" = "$second_transport" ]
 }
 
 @test "fetch-native --verify-only accepts the patched tree without git or curl" {
@@ -424,6 +499,19 @@ run_fetch_commit() {
         bash "$REPO_ROOT/scripts/fetch-native.sh" --verify-only
     assert_failure
     assert_contains "$output" "gates raise(SIGTSTP) to Linux only"
+}
+
+@test "fetch-native --verify-only rejects a reverted Android TLS gate" {
+    make_upstream "$FIXTURES"
+    run_fetch
+    assert_success
+    local transport="$WORK/native-src/packages/cli-rs/crates/api/src/transport.rs"
+    sed -i '/^                #\[cfg(not(target_os = "android"))\]$/d' "$transport"
+
+    run env WORK="$WORK" WORKSPACE="$WORK" \
+        bash "$REPO_ROOT/scripts/fetch-native.sh" --verify-only
+    assert_failure
+    assert_contains "$output" "calls new_with_extra_roots without a non-Android gate"
 }
 
 @test "a previous run's env file pins the tag without resolving upstream" {

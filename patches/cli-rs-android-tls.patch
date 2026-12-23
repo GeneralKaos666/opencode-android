@@ -1,0 +1,34 @@
+diff --git a/packages/cli-rs/crates/api/src/transport.rs b/packages/cli-rs/crates/api/src/transport.rs
+index b3b6690..bb53cc8 100644
+--- a/packages/cli-rs/crates/api/src/transport.rs
++++ b/packages/cli-rs/crates/api/src/transport.rs
+@@ -310,12 +310,23 @@ impl PlatformVerifier {
+                 if extra.is_empty() {
+                     return rustls_platform_verifier::Verifier::new(self.provider.clone());
+                 }
+-                rustls_platform_verifier::Verifier::new_with_extra_roots(extra, self.provider.clone()).or_else(
+-                    |error| {
+-                        log::warn!("ignoring NODE_EXTRA_CA_CERTS: {error}");
+-                        rustls_platform_verifier::Verifier::new(self.provider.clone())
+-                    },
+-                )
++                // rustls-platform-verifier 0.7 has no new_with_extra_roots on Android: its
++                // platform verifier trusts Android's system store only. Keep platform roots and
++                // warn instead of failing to build.
++                #[cfg(not(target_os = "android"))]
++                {
++                    rustls_platform_verifier::Verifier::new_with_extra_roots(extra, self.provider.clone()).or_else(
++                        |error| {
++                            log::warn!("ignoring NODE_EXTRA_CA_CERTS: {error}");
++                            rustls_platform_verifier::Verifier::new(self.provider.clone())
++                        },
++                    )
++                }
++                #[cfg(target_os = "android")]
++                {
++                    log::warn!("ignoring NODE_EXTRA_CA_CERTS on Android: platform verifier has no extra-root support");
++                    rustls_platform_verifier::Verifier::new(self.provider.clone())
++                }
+             })
+             .as_ref()
+             .map_err(Clone::clone)

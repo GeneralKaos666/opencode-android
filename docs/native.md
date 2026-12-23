@@ -134,7 +134,7 @@ cd opencode-android
 
 # 1. Resolve the newest dev commit touching packages/cli-rs and the newest
 #    stable server tag, shallow-clone that commit, vendor opentui-sys, and
-#    apply the dynamic-link patch. Writes work/native-source.env.
+#    apply the Android patches. Writes work/native-source.env.
 bash scripts/fetch-native.sh
 
 # 2. Optional: print the resolved NDK/toolchain/cargo commands without
@@ -303,7 +303,17 @@ a path or URL, applies the patch, and then drops the registry `source` and
 `checksum` from both lock entries. Path dependencies have neither, and
 `cargo build --locked` rejects a lock that still names the registry.
 
-When upstream moves the code, the patch fails with:
+### The Android TLS patch
+
+`packages/cli-rs` honours `NODE_EXTRA_CA_CERTS` through
+`rustls_platform_verifier::Verifier::new_with_extra_roots`, but the crate's
+Android `Verifier` exposes only `new`. `patches/cli-rs-android-tls.patch`
+keeps that call behind `#[cfg(not(target_os = "android"))]`; on Android the
+client warns and uses the platform root store instead of failing to compile.
+`scripts/fetch-native.sh` applies the patch only when the fetched tree calls
+`new_with_extra_roots`, so older `cli-rs` tags still fetch.
+
+When upstream moves the code, a required patch fails with:
 
 ```text
 patch failed: opentui-dynamic-link.patch (context changed; regenerate it against the new tag)
@@ -321,8 +331,8 @@ bash tests/run.sh native-fetch
 ```
 
 `--verify-only` checks the feature switch, the path overrides, the Android
-target row, the opentui libc hunks and the rewritten lock without fetching
-or patching.
+target row, the opentui libc hunks, the Android TLS gate and the rewritten
+lock without fetching or patching.
 
 ## Known limitations
 

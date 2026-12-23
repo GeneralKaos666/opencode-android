@@ -18,6 +18,9 @@
 #   * teaches opentui its Android libc spellings (`__errno`, the close_range
 #     syscall, `ptsname_r`) where it assumed Linux;
 #   * points `[patch.crates-io]` at both vendored copies.
+# patches/cli-rs-android-tls.patch then gates the desktop-only
+# `Verifier::new_with_extra_roots` path for Android, where
+# rustls-platform-verifier 0.7 exposes only `Verifier::new`.
 # The script then drops the registry source and checksum from the Cargo.lock
 # entries for both crates, because a path override carries neither and
 # `cargo build --locked` rejects a lock that still names the registry.
@@ -40,9 +43,10 @@
 #
 # --verify-only checks an existing $WORK/native-src without fetching, cloning or
 # patching: exit 0 only when the tree carries the dynamic-link patch (feature
-# switch, path overrides, Android TARGETS row and opentui libc hunks) and the
-# rewritten lock. The build script uses it to reject a stale tree before cargo
-# sees an unrelated error.
+# switch, path overrides, Android TARGETS row and opentui libc hunks), the
+# Android TLS gate when the tree calls new_with_extra_roots, and the rewritten
+# lock. The build script uses it to reject a stale tree before cargo sees an
+# unrelated error.
 set -euo pipefail
 
 case "${BASH_SOURCE[0]}" in
@@ -55,6 +59,7 @@ WORK="${WORK:-$WORKSPACE/work}"
 SRC="$WORK/native-src"
 ENV_FILE="$WORK/native-source.env"
 PATCH="$REPO_ROOT/patches/opentui-dynamic-link.patch"
+TLS_PATCH="$REPO_ROOT/patches/cli-rs-android-tls.patch"
 UPSTREAM_URL="${NATIVE_UPSTREAM_URL:-https://github.com/anomalyco/opencode.git}"
 CRATE_BASE_URL="${NATIVE_CRATE_BASE_URL:-https://static.crates.io}"
 
@@ -119,11 +124,12 @@ cfg_before() {
 
 verify_tree() {
     local cli="$SRC/packages/cli-rs" build lock targets entry crate version vendor_version
-    local patches term pty
+    local patches term pty transport
     build="$cli/vendor/opentui-sys/build.rs"
     lock="$cli/Cargo.lock"
     term="$cli/vendor/opentui/src/term/unix.rs"
     pty="$cli/vendor/opentui/src/pty/unix.rs"
+    transport="$cli/crates/api/src/transport.rs"
     [ -f "$cli/Cargo.toml" ] || die "missing $cli/Cargo.toml (no fetched tree?)"
     patches="$(patch_block "$cli/Cargo.toml")"
     [ -f "$lock" ] || die "missing $lock"
@@ -160,6 +166,14 @@ verify_tree() {
     cfg_before "$pty" 'libc::ptsname_r(master, name.as_mut_ptr(), name.len())' \
         '#[cfg(any(target_os = "linux", target_os = "android"))]' ||
         die "vendored opentui pty/unix.rs still gates ptsname_r to Linux only"
+    if [ -f "$transport" ] && grep -qF 'new_with_extra_roots' "$transport"; then
+        cfg_near "$transport" \
+            'rustls_platform_verifier::Verifier::new_with_extra_roots(extra, self.provider.clone())' \
+            '#[cfg(not(target_os = "android"))]' 2 ||
+            die "crates/api/src/transport.rs calls new_with_extra_roots without a non-Android gate"
+        grep -qF 'ignoring NODE_EXTRA_CA_CERTS on Android' "$transport" ||
+            die "crates/api/src/transport.rs has no Android NODE_EXTRA_CA_CERTS fallback"
+    fi
     for crate in opentui opentui-sys; do
         entry="$(lock_block "$crate" "$lock")"
         [ -n "$entry" ] || die "Cargo.lock has no $crate entry"
@@ -382,6 +396,15 @@ apply_patch() {
 }
 
 apply_patch "$SRC" "$PATCH"
+
+# Older cli-rs tags predate NODE_EXTRA_CA_CERTS and do not call
+# new_with_extra_roots; the TLS patch is only needed when that call exists.
+TRANSPORT="$SRC/packages/cli-rs/crates/api/src/transport.rs"
+if [ -f "$TRANSPORT" ] && grep -qF 'new_with_extra_roots' "$TRANSPORT"; then
+    apply_patch "$SRC" "$TLS_PATCH"
+else
+    echo "not needed: $(basename "$TLS_PATCH") (tree has no new_with_extra_roots call)"
+fi
 
 drop_lock_source "$SRC/packages/cli-rs/Cargo.lock"
 
