@@ -1,0 +1,20 @@
+Origin: opencode-android
+Label: opencode-android
+Suite: stable
+Codename: stable
+Date: Sat, 26 Dec 2026 18:21:14 UTC
+Architectures: aarch64
+Components: main
+Description: OpenCode for Android/Termux
+MD5Sum:
+  4b141b0e3bee3d533d2a93511a77c72f             1592 main/binary-aarch64/Packages
+  aeab6d5bca856fd79d1e42df54d6522d              778 main/binary-aarch64/Packages.gz
+  1073e4fc7cfe1067ded26d69d515f5ea              844 main/binary-aarch64/Packages.xz
+SHA1:
+  51d4c301aac0c8a5c7c5ffef5271e27a58f2391e             1592 main/binary-aarch64/Packages
+  28294c94505ebe5020ca76411285e751eda1c48a              778 main/binary-aarch64/Packages.gz
+  d24aaa5984bcec338b20509819e144ca49fc7725              844 main/binary-aarch64/Packages.xz
+SHA256:
+  ea24025984b704a51d3ad1bb5701d8cc87c48db9823404c50b8891670d55e2ab             1592 main/binary-aarch64/Packages
+  dcbdbde0721dc55f603ea1b4f0fd42a3f1ec243a721da2958a19aea4b9a184f0              778 main/binary-aarch64/Packages.gz
+  723c57e899ee143beb940c5e8010b8c2f23582f4adfed74d38fb345323001ad3              844 main/binary-aarch64/Packages.xz
