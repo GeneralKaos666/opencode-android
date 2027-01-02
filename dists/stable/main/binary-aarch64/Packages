@@ -1,0 +1,41 @@
+Package: opencode-native
+Version: 0.1.0~preview.12.dev.657bf3e1f2-1
+Architecture: aarch64
+Maintainer: GeneralKaos666 <xkiller1177@gmail.com>
+Installed-Size: 424832
+Depends: opencode (>= 2.7.0), bun
+Section: utils
+Priority: optional
+Homepage: https://github.com/GeneralKaos666/opencode-android
+Description: OpenCode Rust TUI client for Android/Termux
+ The opencode-native terminal client from upstream packages/cli-rs,
+ built for Android/aarch64. It talks to the opencode server and links
+ the OpenTUI library shipped under libexec/opencode-native.
+Filename: pool/main/opencode-native/opencode-native_0.1.0-preview.12.dev.657bf3e1f2-1_aarch64.deb
+Size: 68188188
+MD5sum: 8e0f85ba5a7ee7e6a5a584c9f76b4670
+SHA1: 03c30b8076b75d932216b82e61d3137859f69eb0
+SHA256: e3e35c96d7327809a58f24770aa2fb33f891cf0a45392e01fde7407b167fd90b
+
+Package: opencode
+Version: 2.7.0-1
+Architecture: aarch64
+Maintainer: GeneralKaos666 <xkiller1177@gmail.com>
+Installed-Size: 263424
+Depends: ripgrep, libc++
+Conflicts: opencode1
+Breaks: opencode2
+Replaces: opencode2, opencode1
+Section: utils
+Priority: optional
+Homepage: https://github.com/GeneralKaos666/opencode-android
+Description: OpenCode AI coding assistant for Android/Termux
+ Pure Android/aarch64 build of upstream OpenCode, maintained by
+ GeneralKaos666. Installs the opencode command and its runtime under
+ libexec/opencode.
+Filename: pool/main/opencode/opencode_2.7.0-1_aarch64.deb
+Size: 85283428
+MD5sum: b436cbaf36ab3d45b1f5377a5989f9f5
+SHA1: 69ebba978ebd6cf086178932b737b229bfcd01fc
+SHA256: 7834fa9c501866a718a337d987de7bc4fc95c482f0d862383bb908707e0d1ec2
+
